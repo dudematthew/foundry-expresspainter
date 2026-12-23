@@ -35,7 +35,8 @@ The keys only work while painting, and you can change them in Foundry's Configur
 
 | | |
 | --- | --- |
-| Shift+click, Shift+drag a box | Select several things on a layer |
+| Shift+click, Shift+drag | Select several things on a layer, one by one or with a box or lasso |
+| V again | Switch between box and lasso |
 | Alt+drag, Ctrl+D | Copy |
 | Ctrl+drag | Move the whole layer |
 | White handles | Resize. Alt keeps the proportions |

@@ -29,14 +29,16 @@ type Ids = ReadonlySet<string>;
 /** Single things on the selected layer, for tools that rearrange what is already there. */
 export interface Items {
   readonly gridSize: number;
+  /** How many things the selected layer has. */
+  readonly count: number;
   /** Can the selected layer be changed? If not, this tells the GM why. */
   editable(): boolean;
   /** The topmost thing at a point, on any layer that isn't hidden or locked. */
   pick(point: Point, reach: number): { layer: string; id: string } | null;
   /** Switch to a layer. False if it wasn't the selected one yet. */
   show(layer: string): boolean;
-  /** Everything that lies inside an area, or everything there is. */
-  enclosed(area: Rect | null): string[];
+  /** Everything inside a box or a loop, or everything there is. */
+  enclosed(area: Rect | Point[] | null): string[];
   existing(ids: Ids): Ids;
   /** The box with handles around a selection. */
   frame(ids: Ids): Frame | null;
@@ -46,7 +48,7 @@ export interface Items {
   grip(ids: Ids, point: Point): Grip | null;
   /** Top-left corner of a group, without the thickness of its lines. This is what snaps to the grid. */
   corner(ids: Ids): Point | null;
-  outline(ids: Ids, box?: Rect): void;
+  outline(ids: Ids, area?: Rect | Point[]): void;
   /** Show what a click here would do. */
   hover(item: { layer: string; id: string } | null, grip?: { grip: Grip; angle: number }): void;
   /** Take things off the layer to carry them around. */

@@ -6,15 +6,17 @@ import type { Easel, Tool, ToolEvent } from "./tool";
 const THRESHOLD = 4;
 /** How close to a thin line you have to click, in screen pixels. */
 const REACH = 5;
+/** The loop is judged while it is drawn only if that is quick. Otherwise when it is done. */
+const LIVE_LIMIT = 500;
 /** Turning snaps to this, as in Foundry. */
 const STEP = Math.PI / 12;
 
 type Press =
-  | { kind: "box"; start: Point; keep: ReadonlySet<string>; open: boolean; click: () => void }
+  | { kind: "select"; start: Point; loop: Point[] | null; keep: ReadonlySet<string>; open: boolean; click: () => void }
   | { kind: "move"; start: Point; corner: Point; lifted: boolean; copy: boolean; whole: boolean; click: () => void }
   | { kind: "grip"; start: Point; grip: Grip; frame: Frame; lifted: boolean; click: () => void };
 
-/** Picks things up and puts them somewhere else, turned or in another size: click, box, drag, handles. */
+/** Picks things up and puts them somewhere else, turned or in another size: click, box, lasso, drag, handles. */
 export class MoveTool implements Tool {
   #ids: ReadonlySet<string> = new Set();
   #press: Press | null = null;
@@ -50,15 +52,15 @@ export class MoveTool implements Tool {
     const hit = items.pick(start, REACH / this.easel.zoom);
     if (!hit && !items.holds(this.#ids, start)) {
       if (!shift) this.#choose([]);
-      this.#press = this.#box(start);
+      this.#press = this.#select(start);
       return;
     }
-    // With a floor under everything, there would be nowhere to start a box. Shift+drag always draws one,
+    // With a floor under everything, there would be nowhere to start a box or a loop. Shift+drag always draws one,
     // and Shift+click adds what is under the pointer.
     if (shift && hit && !this.#ids.has(hit.id)) {
       const keep = items.show(hit.layer) ? this.#ids : new Set<string>();
       this.#choose(keep);
-      this.#press = this.#box(start, () => this.#choose([...keep, hit.id]));
+      this.#press = this.#select(start, () => this.#choose([...keep, hit.id]));
       return;
     }
 
@@ -80,12 +82,17 @@ export class MoveTool implements Tool {
     const { items, options, zoom } = this.easel;
     const at = points.at(-1)!;
     const far = Math.hypot(at.x - press.start.x, at.y - press.start.y) * zoom >= THRESHOLD;
-    if (press.kind === "box") {
+    if (press.kind === "select") {
+      const { loop } = press;
+      for (const { x, y } of loop ? points : []) {
+        const last = loop!.at(-1)!;
+        if (Math.hypot(x - last.x, y - last.y) * zoom >= THRESHOLD) loop!.push({ x, y });
+      }
       if (!press.open && !far) return;
       press.open = true;
-      const box = boxOf(press.start, at);
-      this.#ids = new Set([...press.keep, ...items.enclosed(box)]);
-      items.outline(this.#ids, box);
+      const area = loop ?? boxOf(press.start, at);
+      if (!loop || items.count <= LIVE_LIMIT) this.#ids = new Set([...press.keep, ...items.enclosed(area)]);
+      items.outline(this.#ids, area);
       return;
     }
     if (!press.lifted) {
@@ -137,8 +144,8 @@ export class MoveTool implements Tool {
     this.#press = null;
     if (!press) return;
     this.easel.measure(null);
-    if (press.kind === "box" ? !press.open : !press.lifted) press.click();
-    else if (press.kind === "box") this.#choose([...this.#ids]);
+    if (press.kind === "select" ? !press.open : !press.lifted) press.click();
+    else if (press.kind === "select") this.#choose([...press.keep, ...this.easel.items.enclosed(press.loop ?? boxOf(press.start, event.points.at(-1)!))]);
     else {
       const ids = this.easel.items.drop();
       if (press.kind === "move" && press.copy) this.#choose(ids);
@@ -183,12 +190,12 @@ export class MoveTool implements Tool {
   /** The scene changed, perhaps through undo or another GM. Let go of what no longer exists. */
   refresh(): void {
     const ids = this.easel.items.existing(this.#ids);
-    if (this.#press?.kind === "box") this.#ids = ids;
+    if (this.#press?.kind === "select") this.#ids = ids;
     else this.#choose([...ids]);
   }
 
   cancel(): void {
-    const lifted = this.#press && this.#press.kind !== "box" && this.#press.lifted;
+    const lifted = this.#press && this.#press.kind !== "select" && this.#press.lifted;
     this.#press = null;
     this.#ids = new Set();
     if (lifted) {
@@ -198,9 +205,11 @@ export class MoveTool implements Tool {
     this.easel.items.outline(this.#ids);
   }
 
-  /** Only things on one layer can be selected together, so a box looks at the selected layer. */
-  #box(start: Point, click = () => {}): Press {
-    return { kind: "box", start, keep: this.#ids, open: false, click };
+  /** Start a box or a loop. Only things on one layer can be selected together, so it looks at the selected layer. */
+  #select(start: Point, click = () => {}): Press {
+    const { x, y } = start;
+    const loop = this.easel.options.select === "lasso" ? [{ x, y }] : null;
+    return { kind: "select", start, loop, keep: this.#ids, open: false, click };
   }
 
   #move(start: Point, corner: Point, how: { copy: boolean; whole: boolean }, click = () => {}): Press {

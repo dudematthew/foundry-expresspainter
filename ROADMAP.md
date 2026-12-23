@@ -6,7 +6,7 @@ What is planned, in order. Plans change with what turns out to slow GMs down in 
 
 - [ ] Fixes from the first real sessions
 - [x] Rotate and resize with the Move tool
-- [ ] Lasso: a *Box / Lasso* switch in the Move tool, for selecting whole items
+- [x] Lasso: a *Box / Lasso* switch in the Move tool, for selecting whole items
 - [ ] Copy, cut and paste (Ctrl+C, X, V), also to another layer or scene, scaled to its grid
 - [x] Layer colors, set where you rename a layer
 - [ ] Eyedropper

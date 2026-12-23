@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  enclosed, erases, keepInReach, moving, planAll, planChange, planCopy, resizing, turning, type Change,
+  encircled, enclosed, erases, keepInReach, moving, planAll, planChange, planCopy, resizing, turning, type Change,
 } from "../src/core/arrange";
 import { encodePoints } from "../src/core/codec";
 import { frameFor, gripsOf, heldBy, resizeTo } from "../src/core/frame";
@@ -179,4 +179,19 @@ it("undoing the first change tells the server to forget the placement", () => {
   const saved = Object.values(queue.shift("f")!)[0] as Op;
   expect(saved).toMatchObject({ dx: 0, dy: 0, r: 0, cuts: [] });
   expect(sameOp(saved, op)).toBe(true);
+});
+
+describe("the lasso", () => {
+  const loop = [{ x: 90, y: 90 }, { x: 320, y: 95 }, { x: 310, y: 230 }, { x: 80, y: 210 }];
+  const take = (...ops: PreparedOp[]) => encircled(ops, loop).map((o) => o.id);
+  it("takes what is inside, not the floor under it", () =>
+    expect(take(room("floor", 1, 0, 0, 800), room("table", 2, 100, 100, 200, 100), line("e", 3, 120, 120, 150, 150, erase))).toEqual(["table"]));
+  it("forgives a loop that clips a corner", () => expect(take(room("table", 1, 100, 100, 230, 100))).toEqual(["table"]));
+  it("leaves what is mostly outside", () => expect(take(room("rug", 1, 250, 100, 300, 100))).toEqual([]));
+  it("judges by length, not by the number of points", () => {
+    const points = [...Array.from({ length: 50 }, (_, i) => ({ x: 100 + i, y: 100 })), { x: 900, y: 100 }];
+    const { op } = line("l", 1, 0, 0, 1, 1);
+    expect(take(prepareOp("l", { ...op, pts: encodePoints(points) }))).toEqual([]);
+  });
+  it("a dot is in or out", () => expect(take(line("in", 1, 150, 150, 150, 150), line("out", 2, 10, 10, 10, 10))).toEqual(["in"]));
 });

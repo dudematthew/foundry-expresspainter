@@ -12,7 +12,7 @@
       "free": "Freeform Area"
     },
     "Tip": {
-      "move": "Drag to move, or use the handles to resize and turn. Shift+wheel turns too. Shift+click or Shift+drag a box selects several, Alt+drag copies, Ctrl+drag moves the whole layer.",
+      "move": "Drag to move, or use the handles to resize and turn. Shift+wheel turns too. Shift+click or Shift+drag selects several, Alt+drag copies, Ctrl+drag moves the whole layer.",
       "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke.",
       "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
       "line": "Alt locks the angle. Shift ignores the grid.",
@@ -33,6 +33,11 @@
       "chalkHint": "Rough, dusty line"
     },
     "Move": {
+      "How": "Select several with",
+      "box": "Box",
+      "boxHint": "Takes what is completely inside. V switches to the lasso",
+      "lasso": "Lasso",
+      "lassoHint": "Takes what is mostly inside. V switches to the box",
       "None": "Nothing selected",
       "Selected": "{count} selected",
       "duplicate": "Duplicate",

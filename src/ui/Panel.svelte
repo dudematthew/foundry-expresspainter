@@ -15,6 +15,11 @@
     ["chalk", "fa-scribble"],
   ] as const;
 
+  const SELECTS = [
+    ["box", "fa-square-dashed"],
+    ["lasso", "fa-lasso"],
+  ] as const;
+
   const WELLS = [
     ["fill", "fillOn"],
     ["line", "lineOn"],
@@ -38,6 +43,14 @@
     </div>
     <PaintPicker bind:value={options.paint} />
   {:else if view.tool === "move"}
+    <div class="segments" role="radiogroup" aria-label={t("Move.How")}>
+      {#each SELECTS as [kind, icon] (kind)}
+        <button type="button" role="radio" aria-checked={options.select === kind} class={{ on: options.select === kind }}
+          data-tooltip={t(`Move.${kind}Hint`)} onclick={() => (options.select = kind)}>
+          <i class="fa-solid {icon}" inert></i><span>{t(`Move.${kind}`)}</span>
+        </button>
+      {/each}
+    </div>
     <div class="picked">
       <span>{view.picked ? t("Move.Selected", { count: String(view.picked) }) : t("Move.None")}</span>
       <button type="button" disabled={!view.picked} aria-label={t("Move.duplicate")} data-tooltip={t("Move.duplicate")} onclick={() => painter.duplicate()}>

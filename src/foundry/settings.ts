@@ -1,5 +1,5 @@
 import { TOOLS } from "../tools";
-import { rememberOptions, type ToolName, type ToolOptions } from "../ui/state.svelte";
+import { options, rememberOptions, view, type ToolName, type ToolOptions } from "../ui/state.svelte";
 import { LAYER_NAME, MODULE_ID } from "./constants";
 import { PaintLayer } from "./paint-layer";
 
@@ -53,7 +53,11 @@ export function registerKeybindings(): void {
     register(
       tool,
       [{ key: TOOLS[tool].key }],
-      () => void ui.controls.activate({ control: LAYER_NAME, tool }),
+      () => {
+        // Pressing V again switches between box and lasso.
+        if (tool === "move" && view.tool === "move") options.select = options.select === "box" ? "lasso" : "box";
+        else void ui.controls.activate({ control: LAYER_NAME, tool });
+      },
       { name: key(`Tool.${tool}`) },
     );
   }

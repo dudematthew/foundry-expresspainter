@@ -17,6 +17,8 @@ export interface ToolOptions {
   opacity: number;
   soft: number;
   smooth: number;
+  /** How the Move tool selects several things. */
+  select: "box" | "lasso";
   snap: boolean;
   /** Build walls along every shape as it is drawn. */
   walls: boolean;
@@ -35,6 +37,7 @@ export const options: ToolOptions = $state({
   opacity: 1,
   soft: 0,
   smooth: 0.5,
+  select: "box",
   snap: true,
   walls: false,
   images: [],

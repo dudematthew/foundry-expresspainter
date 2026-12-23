@@ -57,6 +57,36 @@ export const enclosed = (ops: readonly PreparedOp[], area: Rect): PreparedOp[] =
     return contains(area, frame) && contains(area, { x: frame.x + frame.w, y: frame.y + frame.h });
   });
 
+/**
+ * Things a loop goes around. Nobody draws a perfect loop, so it is enough to have most of a thing inside.
+ * A floor that reaches far beyond the loop still stays out of it.
+ */
+export function encircled(ops: readonly PreparedOp[], loop: readonly Point[]): PreparedOp[] {
+  const area = boundsOf(loop);
+  return ops.filter((op) => {
+    if (isErase(op.op) || !intersects(pad(boundsOf(op.spine), 1), area)) return false;
+    const points = alongEdge(op, 32);
+    return points.filter((p) => contains(area, p) && inPolygon(p, loop)).length > points.length * 0.6;
+  });
+}
+
+/** Points at even distances along the line of something, whatever its own points are. */
+function alongEdge(op: PreparedOp, count: number): Point[] {
+  const parts = segments(op).map(([a, b]) => ({ a, b, length: Math.hypot(b.x - a.x, b.y - a.y) }));
+  const total = parts.reduce((sum, { length }) => sum + length, 0);
+  if (!total) return [op.spine[0]!];
+  const points: Point[] = [];
+  let passed = 0;
+  for (const { a, b, length } of parts) {
+    while (points.length < count && ((points.length + 0.5) / count) * total <= passed + length) {
+      const t = (((points.length + 0.5) / count) * total - passed) / length;
+      points.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+    passed += length;
+  }
+  return points;
+}
+
 /** Does an eraser stroke take anything off this op? */
 export function erases(eraser: PreparedOp, target: PreparedOp): boolean {
   if (!intersects(eraser.bounds, target.bounds)) return false;

@@ -1,5 +1,5 @@
 import {
-  enclosed, frameAround, isEverything, keepInReach, moving, planAll, planChange, planCopy, resizing, topmostAt, turning,
+  encircled, enclosed, frameAround, isEverything, keepInReach, moving, planAll, planChange, planCopy, resizing, topmostAt, turning,
   type Change,
 } from "../core/arrange";
 import { cornersOf, frameFor, gripsOf, isInside, type Frame, type Grip, type Resize } from "../core/frame";
@@ -55,7 +55,7 @@ interface Carried {
 export class Arranger implements Items {
   #carried: Carried | null = null;
   #marks: PIXI.Graphics | null = null;
-  #drawn: { ids: ReadonlySet<string>; box?: Rect | undefined } = { ids: new Set() };
+  #drawn: { ids: ReadonlySet<string>; area?: Rect | Point[] | undefined } = { ids: new Set() };
   #hovered: { layer: string; id: string } | null = null;
   #frame = 0;
 
@@ -76,6 +76,10 @@ export class Arranger implements Items {
 
   get gridSize(): number {
     return canvas.dimensions!.size;
+  }
+
+  get count(): number {
+    return this.#ops().length;
   }
 
   /** The layer something is being carried on. */
@@ -110,9 +114,10 @@ export class Arranger implements Items {
     return same;
   }
 
-  enclosed(area: Rect | null): string[] {
+  enclosed(area: Rect | Point[] | null): string[] {
     const ops = this.#ops();
-    return (area ? enclosed(ops, area) : ops.filter((o) => !isErase(o.op))).map((o) => o.id);
+    const inside = !area ? ops.filter((o) => !isErase(o.op)) : Array.isArray(area) ? encircled(ops, area) : enclosed(ops, area);
+    return inside.map((o) => o.id);
   }
 
   existing(ids: ReadonlySet<string>): ReadonlySet<string> {
@@ -149,8 +154,8 @@ export class Arranger implements Items {
 
   /* ---------------------------------------- Showing ---------------------------------------- */
 
-  outline(ids: ReadonlySet<string>, box?: Rect): void {
-    this.#drawn = { ids, box };
+  outline(ids: ReadonlySet<string>, area?: Rect | Point[]): void {
+    this.#drawn = { ids, area };
     view.picked = ids.size;
     this.redraw();
   }
@@ -173,7 +178,7 @@ export class Arranger implements Items {
       marks.lineStyle(3 * pixel, 0x000000, alpha * 0.6).drawPolygon(flat);
       marks.lineStyle(pixel, color, alpha).drawPolygon(flat);
     };
-    const { ids, box } = this.#drawn;
+    const { ids, area } = this.#drawn;
     const hovered = this.#hovered;
     if (hovered && !ids.has(hovered.id) && !this.#carried) {
       const op = this.host.viewOf(hovered.layer)?.surface.ops.find((o) => o.id === hovered.id);
@@ -188,9 +193,9 @@ export class Arranger implements Items {
       // Hundreds of frames tell you less than one around them all.
       if (items.length <= 100) for (const item of items) outline(place(cornersOf(frameFor([item])!)), ORANGE);
       if (items.length > 1) outline(place(cornersOf(frame, 6 * pixel)), ORANGE, 0.6);
-      if (!this.#carried && !box) this.#drawGrips(marks, frame, pixel);
+      if (!this.#carried && !area) this.#drawGrips(marks, frame, pixel);
     }
-    if (box) outline(cornersOf({ angle: 0, box, margin: 0 }), 0xffffff, 0.9);
+    if (area) outline(Array.isArray(area) ? area : cornersOf({ angle: 0, box: area, margin: 0 }), 0xffffff, 0.9);
   }
 
   #drawGrips(marks: PIXI.Graphics, frame: Frame, pixel: number): void {
