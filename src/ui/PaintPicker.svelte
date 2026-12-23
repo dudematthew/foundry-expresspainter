@@ -2,9 +2,10 @@
   import { MATERIALS } from "../core/materials";
   import type { Paint } from "../core/types";
   import { MODULE_ID, t } from "../foundry/constants";
-  import { options } from "./state.svelte";
+  import type { Painter } from "../foundry/painter";
+  import { options, view } from "./state.svelte";
 
-  let { value = $bindable() }: { value: Paint } = $props();
+  let { painter, value = $bindable() }: { painter: Painter; value: Paint } = $props();
 
   const COLORS = ["#1d1b1a", "#f5f1e6", "#8a8580", "#6b4a2f", "#a3341f", "#d9822b", "#e3c14d", "#4f7d3a", "#2f6f8f", "#6b4a8f"];
   const custom = $derived(value.startsWith("#") && !COLORS.includes(value) ? value : null);
@@ -37,9 +38,13 @@
       class={{ on: value === color }} style:background={color} onclick={() => (value = color)}></button>
   {/each}
   <label class={["any", { on: custom }]} style:background={custom} data-tooltip={t("Paint.Custom")}>
-    {#if !custom}<i class="fa-solid fa-eye-dropper" inert></i>{/if}
+    {#if !custom}<i class="fa-solid fa-palette" inert></i>{/if}
     <input type="color" aria-label={t("Paint.Custom")} value={custom ?? "#c0392b"} oninput={(e) => (value = e.currentTarget.value)} />
   </label>
+  <button type="button" aria-pressed={view.sampling} class={{ on: view.sampling }} aria-label={t("Paint.Sample")}
+    data-tooltip={t("Paint.Sample")} onclick={() => painter.startSampling()}>
+    <i class="fa-solid fa-eye-dropper" inert></i>
+  </button>
 </div>
 <div class="swatches textures" role="radiogroup" aria-label={t("Paint.Textures")}>
   {#each materials as { paint, name, url } (paint)}
@@ -55,7 +60,7 @@
 <style>
   .swatches {
     display: grid;
-    grid-template-columns: repeat(11, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 4px;
   }
   button,

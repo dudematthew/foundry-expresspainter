@@ -1,5 +1,5 @@
 import {
-  encircled, enclosed, frameAround, isEverything, keepInReach, moving, planAll, planChange, planCopy, resizing, topmostAt, turning,
+  encircled, enclosed, frameAround, isEverything, keepInReach, moving, paintAt, planAll, planChange, planCopy, resizing, topmostAt, turning,
   type Change,
 } from "../core/arrange";
 import { fitClip, isOnTop, makeClip, type Clip } from "../core/clip";
@@ -8,9 +8,10 @@ import { DELETE, setOp, type Patch } from "../core/patch";
 import { apply, IDENTITY, rotation, stretching, translation, type Matrix } from "../core/placement";
 import { isErase, prepareOp, type PreparedOp } from "../core/prepare";
 import { boundsOf } from "../core/rect";
+import { lookOf, painting, type Well } from "../core/recolor";
 import { buildStack } from "../core/stack";
 import { byOrder } from "../core/surface";
-import type { LayerMeta, Op, Point, Rect } from "../core/types";
+import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
 import type { Items } from "../tools/tool";
 import { view } from "../ui/state.svelte";
 import type { LayerView } from "./layer-view";
@@ -103,10 +104,21 @@ export class Arranger implements Items {
   }
 
   pick(point: Point, reach: number): { layer: string; id: string } | null {
+    const hit = this.#topmost(point, reach, false);
+    return hit && { layer: hit.layer, id: hit.item.id };
+  }
+
+  /** The paint you see at a point, on any layer. Looking at a locked one does no harm. */
+  sample(point: Point, reach: number): Paint | null {
+    const hit = this.#topmost(point, 0, true) ?? this.#topmost(point, reach, true);
+    return hit && paintAt(hit.item, point);
+  }
+
+  #topmost(point: Point, reach: number, locked: boolean): { layer: string; item: PreparedOp } | null {
     for (const row of buildStack(this.host.store?.doc.layers ?? {})) {
-      if (row.kind === "fixed" || row.meta.locked || !row.meta.visible) continue;
-      const hit = topmostAt(this.host.viewOf(row.id)?.surface.ops ?? [], point, reach);
-      if (hit) return { layer: row.id, id: hit.id };
+      if (row.kind === "fixed" || (row.meta.locked && !locked) || !row.meta.visible) continue;
+      const item = topmostAt(this.host.viewOf(row.id)?.surface.ops ?? [], point, reach);
+      if (item) return { layer: row.id, item };
     }
     return null;
   }
@@ -160,6 +172,7 @@ export class Arranger implements Items {
   outline(ids: ReadonlySet<string>, area?: Rect | Point[]): void {
     this.#drawn = { ids, area };
     view.picked = ids.size;
+    view.look = ids.size ? lookOf(this.#find(ids)) : null;
     this.redraw();
   }
 
@@ -369,6 +382,16 @@ export class Arranger implements Items {
     if (!layer || !this.editable()) return;
     const patches = [...this.existing(ids)].map((id): Patch => ({ path: ["ops", layer, id], value: DELETE }));
     if (patches.length) this.host.store?.commit(patches);
+  }
+
+  recolor(ids: ReadonlySet<string>, well: Well, paint: Paint | null): void {
+    const layer = view.selected;
+    if (!layer || !this.editable()) return;
+    const items = this.#find(ids);
+    const change = painting(well, paint);
+    const plan = new Map(items.map(({ id, op }) => [id, change(op)]));
+    // Everything is in the plan, changed or not, so that trying out colors makes a single undo step.
+    if (items.some(({ id, op }) => plan.get(id) !== op)) this.#commit(layer, plan, `${well} ${layer} ${[...ids].join()}`);
   }
 
   copy(ids: ReadonlySet<string>): void {

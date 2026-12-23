@@ -9,8 +9,8 @@ What is planned, in order. Plans change with what turns out to slow GMs down in 
 - [x] Lasso: a *Box / Lasso* switch in the Move tool, for selecting whole items
 - [x] Copy, cut and paste (Ctrl+C, X, V), also to another layer or scene, scaled to its grid
 - [x] Layer colors, set where you rename a layer
-- [ ] Eyedropper
-- [ ] Change the color or texture of something already drawn
+- [x] Eyedropper
+- [x] Change the color or texture of something already drawn
 - [ ] Clean up after the eraser: drop strokes that are completely erased, and eraser strokes with nothing left to erase
 - [ ] Flatten layer: turn a layer's strokes into one image, to keep scenes small. With a quiet hint when a layer gets heavy
 - [ ] Use less memory: keep only the layer being edited in full, and free areas that were erased completely

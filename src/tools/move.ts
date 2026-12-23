@@ -1,5 +1,6 @@
 import { heldBy, resizeTo, type Frame, type Grip } from "../core/frame";
-import type { Point, Rect } from "../core/types";
+import type { Well } from "../core/recolor";
+import type { Paint, Point, Rect } from "../core/types";
 import type { Easel, Tool, ToolEvent } from "./tool";
 
 /** Moving less than this many screen pixels is a click with an unsteady hand. */
@@ -179,6 +180,12 @@ export class MoveTool implements Tool {
   remove(): boolean {
     if (this.busy || !this.selected) return false;
     this.easel.items.remove(this.#ids);
+    return true;
+  }
+
+  recolor(well: Well, paint: Paint | null): boolean {
+    if (this.busy || !this.selected) return false;
+    this.easel.items.recolor(this.#ids, well, paint);
     return true;
   }
 

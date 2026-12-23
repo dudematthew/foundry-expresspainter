@@ -50,6 +50,7 @@ export interface StrokeOp extends BaseOp {
 export interface ShapeOp extends BaseOp {
   k: "shape";
   shape: ShapeKind;
+  /** Missing or empty for none. */
   fill?: Paint;
   line?: Paint;
   width: number;

@@ -1,3 +1,4 @@
+import type { Look, Well } from "../core/recolor";
 import type { StackRow } from "../core/stack";
 import type { BrushKind, Paint } from "../core/types";
 
@@ -50,6 +51,12 @@ export const view = $state({
   selected: null as string | null,
   /** How many things the Move tool has selected. */
   picked: 0,
+  /** What they are painted with, if anything is selected. */
+  look: null as Look | null,
+  /** Which paint of a shape the palette sets. */
+  well: "fill" as Well,
+  /** Is the eyedropper waiting for a click? */
+  sampling: false,
   canUndo: false,
   canRedo: false,
 });

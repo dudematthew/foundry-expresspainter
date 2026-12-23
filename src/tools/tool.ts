@@ -1,5 +1,6 @@
 import type { Frame, Grip, Resize } from "../core/frame";
-import type { Op, Point, Rect } from "../core/types";
+import type { Well } from "../core/recolor";
+import type { Op, Paint, Point, Rect } from "../core/types";
 import type { ToolOptions } from "../ui/state.svelte";
 
 export type OpDraft = Omit<Extract<Op, { k: "stroke" }>, "t" | "pts"> | Omit<Extract<Op, { k: "shape" }>, "t" | "pts">;
@@ -65,6 +66,8 @@ export interface Items {
   turnBy(ids: Ids, angle: number): void;
   duplicate(ids: Ids, by: Point): string[];
   remove(ids: Ids): void;
+  /** Give things another fill or line, or with null none. */
+  recolor(ids: Ids, well: Well, paint: Paint | null): void;
   copy(ids: Ids): void;
   cut(ids: Ids): void;
 }
@@ -99,6 +102,8 @@ export interface Tool {
   turn?(direction: number): boolean;
   duplicate?(): boolean;
   remove?(): boolean;
+  /** Repaint what is selected. False if nothing is. */
+  recolor?(well: Well, paint: Paint | null): boolean;
   copy?(): boolean;
   cut?(): boolean;
   /** Select these, which are on the selected layer. */

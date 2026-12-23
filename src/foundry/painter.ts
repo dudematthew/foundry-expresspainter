@@ -1,8 +1,9 @@
 import { encodePoints } from "../core/codec";
-import { PaintBox } from "../core/materials";
+import { PaintBox, scratchContext } from "../core/materials";
 import { applyPatches, dropLayer, dropOps, setField, setLayer, setOp } from "../core/patch";
 import { paintsOf, prepareOp } from "../core/prepare";
 import { pad } from "../core/rect";
+import type { Well } from "../core/recolor";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
 import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
@@ -18,6 +19,11 @@ import { LayerView } from "./layer-view";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
 import { PointerInput, type PointerTarget } from "./pointer";
 import { PaintStore } from "./store";
+
+/** An eyedropper, with its tip where you click. */
+const PIPETTE = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linejoin="round"><path d="M2 22l1-5L13 7l4 4L7 21z"/><path d="M11 6l7 7 2-2-2.500-2.500L21 5a2.100 2.100 0 0 0-3-3l-3.500 3.500L13 4z"/></svg>',
+)}") 2 22, crosshair`;
 
 /** Another GM's stroke disappears if nothing is heard of it for this long. */
 const LIVE_TIMEOUT = 5000;
@@ -186,6 +192,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.cancel();
     const name = ui.controls.control?.name === LAYER_NAME ? ui.controls.tool?.name : undefined;
     if (isToolName(name)) view.tool = name;
+    view.sampling = false;
     this.items.hover(null);
     this.setCursor("crosshair");
     this.#drawCursor();
@@ -246,6 +253,10 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   /** Stop what is being done, or else let go of the selection. */
   escape(): boolean {
+    if (view.sampling) {
+      this.startSampling();
+      return true;
+    }
     if (!this.busy && !this.#tool?.selected) return false;
     this.cancel();
     return true;
@@ -264,6 +275,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   down(event: Parameters<Tool["down"]>[0]): void {
     this.#follow(event.points);
+    if (this.#samples(event)) return this.#sample(event.points.at(-1)!);
     this.#tool?.down(event);
   }
 
@@ -274,6 +286,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   hover(event: Parameters<Tool["down"]>[0]): void {
     this.#follow(event.points);
+    if (this.#samples(event)) {
+      this.items.hover(null);
+      return this.setCursor(PIPETTE);
+    }
+    if (isFreehand()) this.setCursor("crosshair");
     this.#tool?.hover?.(event);
   }
 
@@ -283,6 +300,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   cancel(): void {
     Object.values(this.#tools).forEach((tool) => tool.cancel());
+  }
+
+  /** Stop what is being drawn, but keep a selection. */
+  cancelStroke(): void {
+    if (this.busy) this.cancel();
   }
 
   leave(): void {
@@ -297,6 +319,66 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#drawCursor();
   }
 
+  /* ---------------------------------------- Eyedropper ---------------------------------------- */
+
+  /** The next click picks up a paint instead of drawing. */
+  startSampling(): void {
+    this.cancelStroke();
+    view.sampling = !view.sampling;
+    this.setCursor(view.sampling ? PIPETTE : "crosshair");
+    this.#drawCursor();
+  }
+
+  /** As in Photoshop, holding Alt turns the brush into an eyedropper. */
+  #samples({ alt }: { alt: boolean }): boolean {
+    return !this.busy && (view.sampling || (alt && view.tool === "brush"));
+  }
+
+  #sample(at: Point): void {
+    view.sampling = false;
+    this.setCursor("crosshair");
+    const paint = this.items.sample(at, 4 / this.zoom) ?? this.#mapColor(at);
+    if (paint) this.usePaint(paint);
+    else ui.notifications.warn(t("Warn.NoPaint"));
+    this.#drawCursor();
+  }
+
+  /** Paint with this from now on, or if something is selected, paint that. */
+  usePaint(paint: Paint): void {
+    const image = paint.startsWith("img:") ? paint.slice(4) : null;
+    if (image && !options.images.includes(image)) options.images.push(image);
+    if (view.tool === "move" && this.#tool?.recolor?.(view.look?.fillable ? view.well : "line", paint)) return;
+    if (view.tool === "eraser") void ui.controls.activate({ control: LAYER_NAME, tool: "brush" });
+    const shape = view.tool === "rect" || view.tool === "ellipse" || view.tool === "polygon" || view.tool === "free";
+    if (shape && view.well === "fill") Object.assign(options, { fill: paint, fillOn: true });
+    else Object.assign(options, { paint, ...(shape && { lineOn: true }) });
+  }
+
+  recolor(well: Well, paint: Paint | null): void {
+    this.#tool?.recolor?.(well, paint);
+  }
+
+  /** The color of the scene's background image at a point, or of the scene where it has none. */
+  #mapColor({ x, y }: Point): Paint | null {
+    const { width, height } = canvas.dimensions!.sceneRect;
+    if (x < 0 || y < 0 || x >= width || y >= height) return null;
+    const plain = canvas.scene!.backgroundColor;
+    const fallback = plain ? foundry.utils.Color.from(plain).css.slice(0, 7) : null;
+    try {
+      const source = canvas.primary!.backgroundSource as HTMLImageElement | HTMLVideoElement | null;
+      if (!source) return fallback;
+      const size = source instanceof HTMLVideoElement ? [source.videoWidth, source.videoHeight] : [source.naturalWidth || source.width, source.naturalHeight || source.height];
+      const ctx = scratchContext(1, 1);
+      // A few pixels together, or a speck in the picture could give a surprising color.
+      ctx.drawImage(source, (x / width) * size[0]! - 1, (y / height) * size[1]! - 1, 3, 3, 0, 0, 1, 1);
+      const [red, green, blue, alpha] = ctx.getImageData(0, 0, 1, 1).data;
+      return alpha! < 128 ? fallback : `#${[red, green, blue].map((v) => v!.toString(16).padStart(2, "0")).join("")}`;
+    } catch {
+      // Images from other websites can't be read.
+      return fallback;
+    }
+  }
+
   #follow(points: Point[]): void {
     this.#pointerAt = points.at(-1)!;
     this.#drawCursor();
@@ -306,7 +388,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   #drawCursor(): void {
     if (!this.#cursor || this.#cursor.destroyed) return;
     this.#cursor.clear();
-    if (!this.#pointerAt || !isFreehand()) return;
+    if (!this.#pointerAt || !isFreehand() || view.sampling) return;
     const pixel = 1 / this.zoom;
     const radius = Math.max(options.sizes[sizeKey()] / 2, 1.5 * pixel);
     this.#cursor.position.set(this.#pointerAt.x + this.#origin.x, this.#pointerAt.y + this.#origin.y);

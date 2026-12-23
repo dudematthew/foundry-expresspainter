@@ -5,7 +5,7 @@ import {
 } from "./placement";
 import { isErase, prepareOp, type PreparedOp } from "./prepare";
 import { boundsOf, inPolygon, intersects, pad, segmentHits, union } from "./rect";
-import type { Op, Point, Rect, StrokeOp } from "./types";
+import type { Op, Paint, Point, Rect, StrokeOp } from "./types";
 
 /** Finding, moving, turning, resizing and copying single things on a layer. */
 
@@ -26,6 +26,14 @@ export function covers(prepared: PreparedOp, point: Point, reach: number): boole
   };
   if (op.k === "stroke") return render === "stroke" ? near(lineWidth) : ctx.isPointInPath(path, p.x, p.y) || near(0);
   return (!!op.fill && (ctx.isPointInPath(path, p.x, p.y) || near(0))) || (!!op.line && near(lineWidth));
+}
+
+/** The paint you see at a point of something, which is its outline where that covers the inside. */
+export function paintAt(prepared: PreparedOp, point: Point): Paint | null {
+  const { op } = prepared;
+  if (op.k === "stroke") return op.paint;
+  if (op.line && (!op.fill || covers({ ...prepared, op: { ...op, fill: "" } }, point, 0))) return op.line;
+  return op.fill || null;
 }
 
 /** The topmost thing at a point. What has been erased there doesn't count. */

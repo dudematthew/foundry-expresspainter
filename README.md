@@ -25,6 +25,7 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 | L, R, O, P, F | Line, rectangle, ellipse, polygon, freeform area |
 | `[` `]` or Shift+wheel | Size, or turn what is selected with the Move tool |
 | Shift+click (brush, eraser) | Straight line from the last stroke |
+| Alt+click (brush), or I and a click | Eyedropper: take a color or texture from the map |
 | Alt, Shift (line, rectangle, ellipse) | Keep proportions or angle, ignore the grid |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
 | Right-click or Escape while drawing or dragging | Cancel |
@@ -50,6 +51,8 @@ The keys only work while painting, and you can change them in Foundry's Configur
 A room that is resized shows more floor instead of bigger slabs, and its outline keeps its width. Things drawn by hand get thicker or thinner lines along with their size.
 
 Pasting also works in another scene. With a different grid there, things are scaled to cover as many squares as before. What you copied is kept until you reload the page.
+
+**Changing colors.** Select something with the Move tool, and the palette shows what it is painted with. Click another color or texture to repaint it, or untick *Fill* or *Outline* to leave that out. The eyedropper works here too.
 
 Marks made with the eraser go along with the thing they are on. Walls don't: they are separate from the paint.
 

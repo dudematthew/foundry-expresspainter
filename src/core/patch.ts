@@ -44,6 +44,12 @@ export function applyPatches(doc: PaintDoc, patches: readonly Patch[]): Patch[] 
   return inverse;
 }
 
+const spelledOut = (op: Op): Op => ({
+  dx: 0, dy: 0, r: 0, cuts: [],
+  ...(op.k === "shape" && { fill: "", line: "" }),
+  ...op,
+});
+
 /** Ops are immutable, so copying the containers around them is enough. */
 function clone(value: unknown): unknown {
   return value && typeof value === "object" ? { ...value } : value;
@@ -82,9 +88,9 @@ export class PatchQueue {
     for (const [key, value] of batch) {
       if (value !== DELETE) {
         // Foundry merges objects, so a key that is missing would keep its old value on the server.
-        // For an op that was never moved, "missing" has to be said out loud.
+        // For an op that was never moved, or a shape without a fill, "missing" has to be said out loud.
         const isOp = key.startsWith("ops.") && key.split(".").length === 3;
-        update[`${prefix}.${key}`] = isOp ? { dx: 0, dy: 0, r: 0, cuts: [], ...(value as Op) } : value;
+        update[`${prefix}.${key}`] = isOp ? spelledOut(value as Op) : value;
         continue;
       }
       const dot = key.lastIndexOf(".");

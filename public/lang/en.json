@@ -13,7 +13,7 @@
     },
     "Tip": {
       "move": "Drag to move, or use the handles to resize and turn. Shift+wheel turns too. Shift+click or Shift+drag selects several, Alt+drag copies, Ctrl+drag moves the whole layer. Ctrl+C, X and V work across layers and scenes.",
-      "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke.",
+      "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke. Alt+click takes a color from the map.",
       "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
       "line": "Alt locks the angle. Shift ignores the grid.",
       "rect": "Alt makes a square. Shift ignores the grid.",
@@ -48,6 +48,7 @@
       "Colors": "Colors",
       "Textures": "Textures",
       "Custom": "Pick any color",
+      "Sample": "Eyedropper: take a color or texture from the map (I, or Alt+click with the brush)",
       "AddImage": "Add your own texture (right-click a texture you added to remove it)"
     },
     "Material": {
@@ -119,6 +120,7 @@
       "finish": "Close the polygon",
       "cancel": "Cancel the current stroke or selection",
       "duplicate": "Duplicate the selection",
+      "sample": "Eyedropper",
       "pasteInPlace": "Paste in the same place",
       "nudgeLeft": "Move the selection left",
       "nudgeRight": "Move the selection right",
@@ -136,6 +138,7 @@
     "Warn": {
       "Locked": "“{name}” is locked. Unlock it or select another layer.",
       "Hidden": "“{name}” is hidden. Show it or select another layer.",
+      "NoPaint": "There is nothing to take a color from here.",
       "Empty": "There is nothing on this layer yet."
     },
     "Error": {

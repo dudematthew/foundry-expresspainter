@@ -25,10 +25,16 @@
     ["line", "lineOn"],
   ] as const;
 
-  /** Which of a shape's two paints the palette sets. */
-  let well: "line" | "fill" = $state("fill");
   const hasFill = $derived(view.tool !== "line");
-  const editing = $derived(hasFill ? well : "line");
+  const editing = $derived(hasFill ? view.well : "line");
+
+  /** For a selection. Something that can't have a fill only has its line to paint. */
+  const look = $derived(view.look);
+  const target = $derived(look?.fillable ? view.well : "line");
+
+  /** Turning a paint on again takes the one that shapes are drawn with. */
+  const toggle = (well: "fill" | "line", on: boolean) =>
+    painter.recolor(well, on ? (well === "fill" ? options.fill : options.paint) : null);
 </script>
 
 <section class="tool">
@@ -41,7 +47,7 @@
         </button>
       {/each}
     </div>
-    <PaintPicker bind:value={options.paint} />
+    <PaintPicker {painter} bind:value={options.paint} />
   {:else if view.tool === "move"}
     <div class="segments" role="radiogroup" aria-label={t("Move.How")}>
       {#each SELECTS as [kind, icon] (kind)}
@@ -60,13 +66,27 @@
         <i class="fa-solid fa-trash" inert></i>
       </button>
     </div>
+    {#if look}
+      {#if look.fillable}
+        <div class="segments">
+          {#each WELLS as [kind] (kind)}
+            <div class={["well", { on: target === kind }]}>
+              <input type="checkbox" checked={look[kind] !== null} disabled={look[kind] !== null && !look[`${kind}CanGo`]}
+                aria-label={t(`Shape.${kind}`)} onchange={(e) => toggle(kind, e.currentTarget.checked)} />
+              <button type="button" aria-pressed={target === kind} onclick={() => (view.well = kind)}>{t(`Shape.${kind}`)}</button>
+            </div>
+          {/each}
+        </div>
+      {/if}
+      <PaintPicker {painter} bind:value={() => look?.[target] ?? "", (paint) => painter.recolor(target, paint)} />
+    {/if}
   {:else if view.tool !== "eraser"}
     {#if hasFill}
       <div class="segments">
         {#each WELLS as [kind, flag] (kind)}
           <div class={["well", { on: editing === kind }]}>
             <input type="checkbox" bind:checked={options[flag]} aria-label={t(`Shape.${kind}`)} />
-            <button type="button" aria-pressed={editing === kind} onclick={() => { well = kind; options[flag] = true; }}>
+            <button type="button" aria-pressed={editing === kind} onclick={() => { view.well = kind; options[flag] = true; }}>
               {t(`Shape.${kind}`)}
             </button>
           </div>
@@ -74,9 +94,9 @@
       </div>
     {/if}
     {#if editing === "fill"}
-      <PaintPicker bind:value={options.fill} />
+      <PaintPicker {painter} bind:value={options.fill} />
     {:else}
-      <PaintPicker bind:value={options.paint} />
+      <PaintPicker {painter} bind:value={options.paint} />
     {/if}
   {/if}
 
@@ -105,12 +125,19 @@
       {/if}
     </div>
   {/if}
-  <p class="tip">{t(`Tip.${view.tool}`)}</p>
+  {#if !look || view.tool !== "move"}
+    <p class="tip">{t(`Tip.${view.tool}`)}</p>
+  {/if}
 </section>
 
 <LayerStack {painter} />
 
 <style>
+  /* Foundry cuts off what doesn't fit, and this panel is taller than some laptop screens. */
+  :global(.express-painter .window-content) {
+    max-height: calc(100vh - 130px);
+    overflow-y: auto;
+  }
   .tool {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

@@ -147,7 +147,7 @@ export function touches({ op, spine, closed, reach, bounds }: PreparedOp, rect: 
 export function sameOp(a: Op, b: Op): boolean {
   if (a === b) return true;
   const plain = ({ dx = 0, dy = 0, r = 0, cuts = [], ...rest }: Op) =>
-    JSON.stringify([dx, dy, r, cuts, Object.entries(rest).sort()]);
+    JSON.stringify([dx, dy, r, cuts, Object.entries(rest).filter(([, value]) => value !== "").sort()]);
   // Nearly every difference shows in these, and comparing them is cheap.
   return a.t === b.t && (a.dx ?? 0) === (b.dx ?? 0) && a.pts === b.pts && plain(a) === plain(b);
 }
@@ -155,7 +155,7 @@ export function sameOp(a: Op, b: Op): boolean {
 export const isErase = (op: Op): boolean => op.k === "stroke" && !!op.erase;
 
 export const paintsOf = (op: Op): Paint[] =>
-  op.k === "stroke" ? (op.erase ? [] : [op.paint]) : [op.fill, op.line].filter((p) => p !== undefined);
+  op.k === "stroke" ? (op.erase ? [] : [op.paint]) : [op.fill, op.line].filter((p) => !!p) as Paint[];
 
 /** A smooth curve through the midpoints of a point list. */
 function traceOpen(path: PathSink, pts: Point[]): void {
