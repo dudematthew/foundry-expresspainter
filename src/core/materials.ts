@@ -1,4 +1,4 @@
-import type { BrushKind, Paint } from "./types";
+import type { BrushKind, Paint, Rect } from "./types";
 
 export interface Material {
   id: string;
@@ -21,9 +21,16 @@ export const MATERIALS: readonly Material[] = [
 
 /** Turns paints into canvas fill styles. */
 export interface Palette {
-  /** The fill for a paint, or null while its image is still loading. */
-  style(paint: Paint, brush?: BrushKind): string | CanvasPattern | null;
+  /**
+   * The fill for a paint, or null while its image is still loading.
+   * @param frame  Where a picture goes.
+   */
+  style(paint: Paint, brush?: BrushKind, frame?: Rect): string | CanvasPattern | null;
 }
+
+export const hexOf = (...rgb: number[]): Paint => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+export const isPicture = (paint: Paint | undefined): boolean => !!paint?.startsWith("pic:");
 
 /** Loads images and turns paints into canvas fill styles, with caching. */
 export class PaintBox implements Palette {
@@ -37,15 +44,21 @@ export class PaintBox implements Palette {
     private readonly gridSize: number,
   ) {}
 
-  /** The fill for a paint, or null while its image is still loading. */
-  style(paint: Paint, brush?: BrushKind): string | CanvasPattern | null {
+  style(paint: Paint, brush?: BrushKind, frame?: Rect): string | CanvasPattern | null {
     if (paint.startsWith("#")) {
       return brush === "pencil" || brush === "chalk" ? this.#grain(paint, brush) : paint;
     }
     const cached = this.#patterns.get(paint);
-    if (cached) return cached;
+    if (cached && !isPicture(paint)) return cached;
     const image = this.#image(paint);
     if (!image.complete || !image.naturalWidth) return null;
+    if (isPicture(paint)) {
+      const pattern = cached ?? scratchContext(1, 1).createPattern(image, "no-repeat")!;
+      this.#patterns.set(paint, pattern);
+      const { x, y, w, h } = frame ?? { x: 0, y: 0, w: image.naturalWidth, h: image.naturalHeight };
+      pattern.setTransform(new DOMMatrix([w / image.naturalWidth, 0, 0, h / image.naturalHeight, x, y]));
+      return pattern;
+    }
     const squares = MATERIALS.find((m) => `mat:${m.id}` === paint)?.squares;
     const world = squares ? squares * this.gridSize : image.naturalWidth;
     return this.#pattern(paint, image, world / image.naturalWidth);
@@ -57,12 +70,17 @@ export class PaintBox implements Palette {
     await Promise.allSettled(images.map((image) => image.decode()));
   }
 
+  /** Is an image here, or never going to be? Starts loading it if nobody has yet. */
+  isSettled(paint: Paint): boolean {
+    return paint.startsWith("#") || this.#image(paint).complete;
+  }
+
   #image(paint: Paint): HTMLImageElement {
     let image = this.#images.get(paint);
     if (!image) {
       image = new Image();
       image.crossOrigin = "anonymous";
-      image.onload = () => this.onLoad(paint);
+      image.onload = image.onerror = () => this.onLoad(paint);
       image.src = this.urlFor(paint);
       this.#images.set(paint, image);
     }

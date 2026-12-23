@@ -52,6 +52,8 @@ export const view = $state({
   tool: "brush" as ToolName,
   stack: [] as StackRow[],
   selected: null as string | null,
+  /** Layers with so much on them that flattening would help. */
+  heavy: [] as string[],
   /** How many things are selected, if it is whole strokes. */
   picked: 0,
   /** Is a part of the picture selected? */

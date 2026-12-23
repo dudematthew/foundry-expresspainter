@@ -26,11 +26,17 @@ export class LayerView {
   }
 
   /** Bring the picture in line with what is saved. */
-  sync(meta: LayerMeta, ops: Record<string, Op>, foregroundElevation: number): void {
+  sync(
+    meta: LayerMeta,
+    /** Null to leave the picture as it is for now. */
+    ops: Record<string, Op> | null,
+    foregroundElevation: number,
+  ): void {
     Object.assign(this.#container, placeInScene(meta.slot, foregroundElevation), { sort: meta.sort });
     this.#container.alpha = meta.opacity;
     this.#container.visible = meta.visible;
     canvas.primary!.sortDirty = true;
+    if (!ops) return;
 
     const removed = new Set<string>();
     for (const [id, op] of this.#ops) {

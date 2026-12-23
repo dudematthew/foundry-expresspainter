@@ -1,5 +1,5 @@
 import { encodePoints } from "../core/codec";
-import { PaintBox, scratchContext } from "../core/materials";
+import { hexOf, isPicture, PaintBox, scratchContext } from "../core/materials";
 import { applyPatches, DELETE, dropLayer, dropOps, setField, setLayer, setOp, type Patch } from "../core/patch";
 import { isErase, paintsOf, prepareOp } from "../core/prepare";
 import { pad } from "../core/rect";
@@ -14,7 +14,7 @@ import { PainterPanel } from "../ui/panel";
 import { isFreehand, options, sizeKey, stepSize, view } from "../ui/state.svelte";
 import { Arranger, type ArrangerHost } from "./arranger";
 import { LAYER_NAME, MODULE_ID, t } from "./constants";
-import { layerToTile, layerToWalls, wallData } from "./convert";
+import { flattenLayer, layerToTile, layerToWalls, wallData } from "./convert";
 import { Draft } from "./draft";
 import { LayerView } from "./layer-view";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
@@ -68,7 +68,10 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     // Have the textures ready, so that the scene appears finished rather than filling in.
     const ops = Object.values(store.doc.ops).flatMap((layer) => Object.values(layer));
     await box.load(ops.flatMap((op) => paintsOf(op)));
-    box.onLoad = (paint: Paint) => this.#views.forEach(({ surface }) => surface.refreshPaint(paint));
+    box.onLoad = (paint: Paint) => {
+      this.#views.forEach(({ surface }) => surface.refreshPaint(paint));
+      if (this.#waiting) this.#sync();
+    };
 
     this.#createView = (area = limits) => new LayerView(resolution(), area, box, sceneRect);
     store.onChange = () => this.#sync();
@@ -120,6 +123,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   #closing = false;
+  /** Is a picture still on its way? */
+  #waiting = false;
 
   #createView: (area?: Rect) => LayerView = () => {
     throw new Error("The paint layer has not been drawn yet");
@@ -134,6 +139,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     const target = working ? doc.layers[working] : null;
     if (working && (!this.#mayShow(target) || !target?.visible || target.locked)) this.cancel();
     const foreground = canvas.scene!.foregroundElevation as number;
+    this.#waiting = false;
     for (const [id, layerView] of this.#views) {
       if (this.#mayShow(doc.layers[id])) continue;
       layerView.destroy();
@@ -143,7 +149,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       if (!this.#mayShow(meta)) continue;
       let layerView = this.#views.get(id);
       if (!layerView) this.#views.set(id, (layerView = this.#createView()));
-      layerView.sync(meta, this.items.shown(id, doc.ops[id] ?? {}), foreground);
+      const ops = doc.ops[id] ?? {};
+      // A layer that was just flattened keeps its strokes until the picture has arrived.
+      const waiting = Object.values(ops).flatMap(paintsOf).filter((p) => isPicture(p) && !this.#box!.isSettled(p)).length > 0;
+      this.#waiting ||= waiting;
+      layerView.sync(meta, waiting ? null : this.items.shown(id, ops), foreground);
     }
     if (!game.user.isGM) return;
     const stack = buildStack(doc.layers);
@@ -152,6 +162,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       stack,
       canUndo,
       canRedo,
+      heavy: Object.keys(doc.layers).filter((id) => isHeavy(Object.values(doc.ops[id] ?? {}))),
       selected: selected ?? stack.find((row) => row.kind === "paint")?.id ?? null,
     });
     this.#tool?.refresh?.();
@@ -382,7 +393,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       // A few pixels together, or a speck in the picture could give a surprising color.
       ctx.drawImage(source, (x / width) * size[0]! - 1, (y / height) * size[1]! - 1, 3, 3, 0, 0, 1, 1);
       const [red, green, blue, alpha] = ctx.getImageData(0, 0, 1, 1).data;
-      return alpha! < 128 ? fallback : `#${[red, green, blue].map((v) => v!.toString(16).padStart(2, "0")).join("")}`;
+      return alpha! < 128 ? fallback : hexOf(red!, green!, blue!);
     } catch {
       // Images from other websites can't be read.
       return fallback;
@@ -616,6 +627,19 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     await layerToTile(this.#store!, id, this.#views.get(id)!.surface);
   }
 
+  async flatten(id: string): Promise<void> {
+    this.cancel();
+    if (this.#flattening) return;
+    this.#flattening = true;
+    try {
+      await flattenLayer(this.#store!, id, this.#views.get(id)!.surface, this.#box!);
+    } finally {
+      this.#flattening = false;
+    }
+  }
+
+  #flattening = false;
+
   async toWalls(id: string, how: "lines" | "outline"): Promise<void> {
     this.cancel();
     await layerToWalls(this.#store!, this.#views.get(id)!.surface, how, this.#wallTolerance);
@@ -626,6 +650,12 @@ function urlFor(paint: Paint): string {
   const value = paint.slice(4);
   if (/^(https?|data|blob):/.test(value)) return value;
   return foundry.utils.getRoute(paint.startsWith("mat:") ? `modules/${MODULE_ID}/materials/${value}.webp` : value);
+}
+
+/** Would flattening be worth it? That is the case from about 300 KB, or some 1,000 strokes. */
+function isHeavy(ops: Op[]): boolean {
+  const size = (list: Op[]): number => list.reduce((sum, op) => sum + op.pts.length + 180 + (op.cuts?.length ? size(op.cuts) : 0), 0);
+  return size(ops) > 300_000;
 }
 
 /** Sharp when zoomed in on a normal map, and still sane on a huge one. */

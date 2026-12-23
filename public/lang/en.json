@@ -89,7 +89,9 @@
       "rename": "Layer name",
       "nameHint": "Drag to reorder, double-click to change the name or color",
       "edit": "Name and color",
-      "color": "Color"
+      "color": "Color",
+      "heavy": "This layer has a lot of strokes, which makes the scene slower to load.",
+      "flatten": "Flatten it"
     },
     "Color": {
       "0": "No color",
@@ -113,6 +115,7 @@
       "undo": "Undo",
       "redo": "Redo",
       "add": "Add a layer",
+      "flatten": "Flatten: turn all strokes on this layer into one picture",
       "toTile": "Convert to a tile",
       "wallsLines": "Build walls along the lines",
       "wallsOutline": "Build walls around the painted area",
@@ -147,13 +150,15 @@
       "Hidden": "“{name}” is hidden. Show it or select another layer.",
       "NothingHere": "“{name}” has no paint here.",
       "NoPaint": "There is nothing to take a color from here.",
-      "Empty": "There is nothing on this layer yet."
+      "Empty": "There is nothing on this layer yet.",
+      "Flat": "This layer is already flat.",
+      "Changed": "Someone changed the layer in the meantime, so it was left as it is."
     },
     "Error": {
       "Save": "Your last changes could not be saved, so the scene was set back to its last saved state. Details are in the console (F12).",
       "Upload": "The layer could not be uploaded, so it was left as it is."
     },
-    "Done": { "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
+    "Done": { "Flat": "“{name}” is now a single picture. Undo brings the strokes back.", "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
     "Confirm": {
       "WallsTitle": "Build walls",
       "Walls": "This makes {count} walls, which can slow down vision and lighting. Build them anyway?"

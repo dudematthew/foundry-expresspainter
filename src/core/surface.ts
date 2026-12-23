@@ -36,6 +36,9 @@ export class Surface {
   /** Strokes in progress, ours or another GM's, with the chunks they have touched. */
   #live = new Map<string, { prepared: PreparedOp; chunks: Set<Chunk> }>();
   #pool: CanvasRenderingContext2D[] = [];
+  /** Chunks where something was erased, perhaps everything. */
+  readonly #suspects = new Set<Chunk>();
+  #search = 0;
 
   constructor(
     /** Canvas pixels per scene pixel. */
@@ -137,6 +140,8 @@ export class Surface {
   }
 
   destroy(): void {
+    clearTimeout(this.#search);
+    this.#suspects.clear();
     this.#live.clear();
     this.#ops = [];
     for (const chunk of [...this.chunks.values()]) this.#release(chunk);
@@ -201,6 +206,7 @@ export class Surface {
       const area = pad(chunk.rect, GUTTER / this.resolution);
       if (!this.#ops.some((op) => !isErase(op.op) && touches(op, area))) return this.#release(chunk);
       this.listener.changed(chunk);
+      if (this.#ops.some((op) => (isErase(op.op) || op.cuts.length) && touches(op, area))) this.#suspect(chunk);
       return;
     }
 
@@ -233,10 +239,36 @@ export class Surface {
     return overlap({ x, y, w, h }, { x: 0, y: 0, w: TEXELS, h: TEXELS });
   }
 
+  /** Look later, when there is nothing else to do, whether there is anything left on a chunk. */
+  #suspect(chunk: Chunk): void {
+    this.#suspects.add(chunk);
+    clearTimeout(this.#search);
+    this.#search = setTimeout(() => this.#clearBlanks(), 400) as unknown as number;
+  }
+
+  /** Free the memory of chunks that were erased completely. They come back as soon as someone paints there. */
+  #clearBlanks(): void {
+    const [chunk] = this.#suspects;
+    if (!chunk) return;
+    this.#suspects.delete(chunk);
+    if (this.chunks.get(chunk.key) === chunk && !chunk.base && isBlank(chunk.ctx.canvas)) this.#release(chunk);
+    this.#search = setTimeout(() => this.#clearBlanks(), 20) as unknown as number;
+  }
+
   #release(chunk: Chunk): void {
     if (!this.chunks.delete(chunk.key)) return;
     this.listener.removed(chunk);
   }
+}
+
+let reader: CanvasRenderingContext2D | undefined;
+
+/** Reading a canvas can make the browser move it out of graphics memory for good, so read a copy. */
+function isBlank(canvas: HTMLCanvasElement): boolean {
+  reader ??= scratchContext(TEXELS, TEXELS, { willReadFrequently: true });
+  reader.clearRect(0, 0, TEXELS, TEXELS);
+  reader.drawImage(canvas, 0, 0);
+  return new Uint32Array(reader.getImageData(0, 0, TEXELS, TEXELS).data.buffer).every((pixel) => !pixel);
 }
 
 export const byOrder = (a: PreparedOp, b: PreparedOp): number => a.op.t - b.op.t || (a.id < b.id ? -1 : 1);

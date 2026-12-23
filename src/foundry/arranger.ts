@@ -6,6 +6,7 @@ import {
 } from "../core/arrange";
 import { fitClip, isOnTop, makeClip, type Clip } from "../core/clip";
 import { cornersOf, frameFor, gripsOf, isInside, type Frame, type Grip, type Resize } from "../core/frame";
+import { hexOf, isPicture } from "../core/materials";
 import { DELETE, setOp, type Patch } from "../core/patch";
 import { apply, IDENTITY, rotation, turn, stretching, translation, type Matrix } from "../core/placement";
 import { isErase, prepareOp, sameOp, type PreparedOp } from "../core/prepare";
@@ -136,7 +137,15 @@ export class Arranger implements Items {
   /** The paint you see at a point, on any layer. Looking at a locked one does no harm. */
   sample(point: Point, reach: number): Paint | null {
     const hit = this.#topmost(point, 0, true) ?? this.#topmost(point, reach, true);
-    return hit && paintAt(hit.item, point);
+    const paint = hit && paintAt(hit.item, point);
+    // A flattened layer has only colors left.
+    return hit && paint && isPicture(paint) ? this.#colorAt(hit.layer, point) : paint;
+  }
+
+  #colorAt(layer: string, { x, y }: Point): Paint | null {
+    const dot = this.host.viewOf(layer)!.surface.render({ x: x - 1, y: y - 1, w: 2, h: 2 }, 0.5);
+    const [red, green, blue, alpha] = dot.getContext("2d")!.getImageData(0, 0, 1, 1).data;
+    return alpha! < 128 ? null : hexOf(red!, green!, blue!);
   }
 
   #topmost(point: Point, reach: number, locked: boolean): { layer: string; item: PreparedOp } | null {

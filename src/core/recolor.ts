@@ -1,4 +1,5 @@
 import type { Change } from "./arrange";
+import { isPicture } from "./materials";
 import type { PreparedOp } from "./prepare";
 import type { Op, Paint } from "./types";
 
@@ -16,14 +17,16 @@ export interface Look {
   lineCanGo: boolean;
 }
 
-const isFillable = (op: Op): boolean => op.k === "shape" && op.shape !== "line";
+const isFillable = (op: Op): boolean => op.k === "shape" && op.shape !== "line" && !isPicture(op.fill);
 
 export function paintIn(op: Op, well: Well): Paint | null {
   if (op.k === "stroke") return well === "line" ? op.paint : null;
   return op[well] || null;
 }
 
-export function lookOf(items: readonly PreparedOp[]): Look {
+export function lookOf(all: readonly PreparedOp[]): Look | null {
+  const items = all.filter(({ op }) => op.k === "stroke" || !isPicture(op.fill));
+  if (!items.length) return null;
   const common = (paints: Array<Paint | null>): Paint | "mixed" | null => {
     const [first = null] = paints;
     return paints.every((p) => p === first) ? first : "mixed";
@@ -43,6 +46,7 @@ export function lookOf(items: readonly PreparedOp[]): Look {
 export const painting =
   (well: Well, paint: Paint | null): Change =>
   (op) => {
+    if (op.k === "shape" && isPicture(op.fill)) return op;
     if (op.k === "stroke") return well === "line" && paint && !op.erase ? { ...op, paint } : op;
     if (!isFillable(op)) return well === "line" && paint ? { ...op, line: paint } : op;
     const other = paintIn(op, well === "fill" ? "line" : "fill");

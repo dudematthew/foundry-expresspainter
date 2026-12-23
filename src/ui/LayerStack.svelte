@@ -144,7 +144,11 @@
   {#if meta}
     <Slider label={t("Layer.opacity")} min={0} max={1} percent
       bind:value={() => meta.opacity, (v) => painter.setLayer(id, "opacity", v)} />
+    {#if view.heavy.includes(id)}
+      <p>{t("Layer.heavy")} <button type="button" onclick={() => void painter.flatten(id)}>{t("Layer.flatten")}</button></p>
+    {/if}
     <footer>
+      {@render action("fa-image", "Action.flatten", () => void painter.flatten(id))}
       {@render action("fa-cube", "Action.toTile", () => void painter.toTile(id))}
       {@render action("fa-block-brick", "Action.wallsLines", () => void painter.toWalls(id, "lines"))}
       {@render action("fa-dungeon", "Action.wallsOutline", () => void painter.toWalls(id, "outline"))}
@@ -170,6 +174,25 @@
   header strong {
     flex: 1;
     align-self: center;
+  }
+  p {
+    margin: 0;
+    font-size: var(--font-size-12);
+    line-height: 1.35;
+    color: var(--color-text-subtle);
+  }
+  p button {
+    display: inline;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+    font-size: inherit;
+    text-decoration: underline;
   }
   footer .action {
     flex: 1;

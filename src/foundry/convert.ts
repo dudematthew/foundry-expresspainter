@@ -1,5 +1,10 @@
-import { dropLayer } from "../core/patch";
+import { encodePoints } from "../core/codec";
+import { isPicture, type PaintBox } from "../core/materials";
+import { DELETE, dropLayer, setOp, type Patch } from "../core/patch";
+import { paintsOf, sameOp } from "../core/prepare";
+import { pad } from "../core/rect";
 import type { Surface } from "../core/surface";
+import type { Op } from "../core/types";
 import { PaintMask, wallsAlongLines, wallsAroundPaint, type Segment } from "../core/walls";
 import { MODULE_ID, t } from "./constants";
 import { placeInScene } from "./layer-view";
@@ -40,6 +45,44 @@ export async function layerToTile(store: PaintStore, id: string, surface: Surfac
   };
   store.commit(dropLayer(id), [{ type: "Tile", data: [tile] }]);
   ui.notifications.info(t("Done.Tile", { name: meta.name }));
+}
+
+/**
+ * Turn everything on a layer into one picture, which looks the same and stays a layer.
+ * It keeps the scene small, at the price of the single strokes.
+ */
+export async function flattenLayer(store: PaintStore, id: string, surface: Surface, box: PaintBox): Promise<void> {
+  const meta = store.doc.layers[id];
+  if (!meta || !surface.bounds) return void ui.notifications.warn(t("Warn.Empty"));
+  await box.load(surface.ops.flatMap((o) => paintsOf(o.op)));
+  // The GM may have gone to another scene while a texture was loading.
+  if (!surface.bounds) return;
+  const before = { ...store.doc.ops[id] };
+  const ops = Object.values(before);
+  if (ops.length === 1 && ops[0]!.k === "shape" && isPicture(ops[0]!.fill)) return void ui.notifications.info(t("Warn.Flat"));
+
+  // A clear rim, so that the edge of the picture is never seen.
+  const area = pad(surface.bounds, 2);
+  const [x, y] = [Math.floor(area.x), Math.floor(area.y)];
+  const [w, h] = [Math.ceil(area.x + area.w) - x, Math.ceil(area.y + area.h) - y];
+  const scale = Math.min(surface.resolution, MAX_TEXTURE / Math.max(w, h));
+  const src = await upload(surface.render({ x, y, w, h }, scale), meta.name);
+  const paint = `pic:${src}`;
+  if (src) await box.load([paint]);
+  if (!src || !box.style(paint)) return void ui.notifications.error(t("Error.Upload"));
+
+  // Uploading takes a moment, in which someone may have changed what is in the picture.
+  const now = store.doc.ops[id] ?? {};
+  if (!store.doc.layers[id] || Object.entries(before).some(([key, op]) => !now[key] || !sameOp(op, now[key]!))) {
+    return void ui.notifications.warn(t("Warn.Changed"));
+  }
+  const picture: Op = {
+    k: "shape", shape: "rect", fill: paint, width: 0, a: 1, soft: 0,
+    t: Math.max(...ops.map((op) => op.t)), pts: encodePoints([{ x, y }, { x: x + w, y: y + h }]),
+  };
+  const drops = Object.keys(before).map((key): Patch => ({ path: ["ops", id, key], value: DELETE }));
+  store.commit([...drops, setOp(id, foundry.utils.randomID(), picture)]);
+  ui.notifications.info(t("Done.Flat", { name: meta.name }));
 }
 
 /** Build walls from a layer. The layer itself stays as it is. */

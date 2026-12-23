@@ -14,7 +14,10 @@ export interface Rect {
   h: number;
 }
 
-/** `#rrggbb`, `mat:<material id>` or `img:<path to an image>`. */
+/**
+ * `#rrggbb`, `mat:<material id>`, `img:<path to an image>`, or `pic:<path>` for a picture that fills a rectangle once
+ * instead of repeating, which is what a flattened layer is.
+ */
 export type Paint = string;
 
 export type BrushKind = "pencil" | "ink" | "marker" | "chalk";
