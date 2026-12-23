@@ -34,7 +34,7 @@ export function registerKeybindings(): void {
     name: string,
     editable: foundry.helpers.interaction.ClientKeybindings.KeybindingActionBinding[],
     /** Return false to let Foundry have the key after all. */
-    action: (layer: PaintLayer) => boolean | void,
+    action: (layer: PaintLayer, context: { isShift: boolean }) => boolean | void,
     extra: object = {},
   ) =>
     game.keybindings.register(MODULE_ID, name, {
@@ -42,9 +42,9 @@ export function registerKeybindings(): void {
       editable,
       restricted: true,
       precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY,
-      onDown: () => {
+      onDown: (context: { isShift: boolean }) => {
         const layer = PaintLayer.current;
-        return !!layer?.active && action(layer) !== false;
+        return !!layer?.active && action(layer, context) !== false;
       },
       ...extra,
     });
@@ -65,5 +65,14 @@ export function registerKeybindings(): void {
     ({ painter }) => painter.redo(),
   );
   register("finish", [{ key: "Enter" }], ({ painter }) => (painter.busy ? painter.finish() : false));
-  register("cancel", [{ key: "Escape" }], ({ painter }) => (painter.busy ? painter.cancel() : false));
+  register("cancel", [{ key: "Escape" }], ({ painter }) => painter.escape());
+  register("duplicate", [{ key: "KeyD", modifiers: [CONTROL] }], ({ painter }) => painter.duplicate());
+  for (const [name, x, y] of [["Left", -1, 0], ["Right", 1, 0], ["Up", 0, -1], ["Down", 0, 1]] as const) {
+    register(
+      `nudge${name}`,
+      [{ key: `Arrow${name}` }, { key: `Arrow${name}`, modifiers: [SHIFT] }],
+      ({ painter }, { isShift }) => painter.nudge(x, y, isShift),
+      { repeat: true },
+    );
+  }
 }

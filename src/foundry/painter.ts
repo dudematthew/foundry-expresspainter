@@ -2,6 +2,7 @@ import { encodePoints } from "../core/codec";
 import { PaintBox } from "../core/materials";
 import { applyPatches, dropLayer, dropOps, setField, setLayer, setOp } from "../core/patch";
 import { paintsOf, prepareOp } from "../core/prepare";
+import { pad } from "../core/rect";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
 import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
@@ -9,6 +10,7 @@ import { isToolName, TOOLS } from "../tools";
 import type { Easel, OpDraft, Tool } from "../tools/tool";
 import { PainterPanel } from "../ui/panel";
 import { isFreehand, options, sizeKey, stepSize, view } from "../ui/state.svelte";
+import { Arranger, type ArrangerHost } from "./arranger";
 import { LAYER_NAME, MODULE_ID, t } from "./constants";
 import { layerToTile, layerToWalls, wallData } from "./convert";
 import { Draft } from "./draft";
@@ -21,8 +23,9 @@ import { PaintStore } from "./store";
 const LIVE_TIMEOUT = 5000;
 
 /** Runs painting on the current scene: tools in, pictures out. The panel and the canvas layer both talk to this. */
-export class Painter implements Easel, PointerTarget {
+export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly options = options;
+  readonly items = new Arranger(this);
   readonly #views = new Map<string, LayerView>();
   readonly #expiry = new Map<string, number>();
   readonly #pointer = new PointerInput(this, () => this.#origin);
@@ -36,6 +39,9 @@ export class Painter implements Easel, PointerTarget {
   #label: PIXI.Text | null = null;
   #pointerAt: Point | null = null;
   #box: PaintBox | null = null;
+  #overlay: PIXI.Container | null = null;
+  /** The canvas, seen from the top-left corner of the scene. Paint exists only inside it. */
+  limits: Rect = { x: 0, y: 0, w: 0, h: 0 };
 
   /* ---------------------------------------- Life cycle ---------------------------------------- */
 
@@ -45,16 +51,19 @@ export class Painter implements Easel, PointerTarget {
     const box = (this.#box = new PaintBox(urlFor, size));
     const store = (this.#store = PaintStore.for(canvas.scene!));
     const limits = { x: rect.x - sceneRect.x, y: rect.y - sceneRect.y, w: rect.width, h: rect.height };
+    this.limits = limits;
+    this.#overlay = overlay;
 
     // Have the textures ready, so that the scene appears finished rather than filling in.
     const ops = Object.values(store.doc.ops).flatMap((layer) => Object.values(layer));
     await box.load(ops.flatMap((op) => paintsOf(op)));
     box.onLoad = (paint: Paint) => this.#views.forEach(({ surface }) => surface.refreshPaint(paint));
 
-    this.#createView = () => new LayerView(resolution(), limits, box, sceneRect);
+    this.#createView = (area = limits) => new LayerView(resolution(), area, box, sceneRect);
     store.onChange = () => this.#sync();
     this.#sync();
 
+    this.items.open(overlay, sceneRect);
     this.#cursor = overlay.addChild(new PIXI.Graphics());
     this.#label = overlay.addChild(new foundry.canvas.containers.PreciseText("", CONFIG.canvasTextStyle.clone()));
     this.#label.anchor.set(0, 1);
@@ -62,14 +71,18 @@ export class Painter implements Easel, PointerTarget {
   }
 
   close(): void {
-    this.cancel();
+    // Foundry may have torn down the sprites already, so from here on nothing may be redrawn.
     if (this.#store) this.#store.onChange = () => {};
+    this.#closing = true;
+    this.cancel();
+    this.#closing = false;
+    this.items.close();
     if (this.#box) this.#box.onLoad = () => {};
     this.#views.forEach((v) => v.destroy());
     this.#views.clear();
     this.#expiry.forEach((timer) => clearTimeout(timer));
     this.#expiry.clear();
-    this.#store = this.#box = this.#cursor = this.#label = null;
+    this.#store = this.#box = this.#cursor = this.#label = this.#overlay = null;
   }
 
   activate(): void {
@@ -95,17 +108,23 @@ export class Painter implements Easel, PointerTarget {
     return this.#tools[view.tool];
   }
 
-  #createView: () => LayerView = () => {
+  #closing = false;
+
+  #createView: (area?: Rect) => LayerView = () => {
     throw new Error("The paint layer has not been drawn yet");
   };
 
   /** Make the canvas and the panel match the store. */
   #sync(): void {
-    const { doc, canUndo, canRedo } = this.#store!;
+    if (!this.#store || this.#closing) return;
+    const { doc, canUndo, canRedo } = this.#store;
+    // Work in progress on a layer that is gone, hidden or locked by now has nowhere to go.
+    const working = this.#draft?.layer ?? this.items.layer;
+    const target = working ? doc.layers[working] : null;
+    if (working && (!this.#mayShow(target) || !target?.visible || target.locked)) this.cancel();
     const foreground = canvas.scene!.foregroundElevation as number;
     for (const [id, layerView] of this.#views) {
       if (this.#mayShow(doc.layers[id])) continue;
-      if (this.#draft?.layer === id) this.cancel();
       layerView.destroy();
       this.#views.delete(id);
     }
@@ -113,7 +132,7 @@ export class Painter implements Easel, PointerTarget {
       if (!this.#mayShow(meta)) continue;
       let layerView = this.#views.get(id);
       if (!layerView) this.#views.set(id, (layerView = this.#createView()));
-      layerView.sync(meta, doc.ops[id] ?? {}, foreground);
+      layerView.sync(meta, doc.ops[id] ?? {}, foreground, this.items.absent(id));
     }
     if (!game.user.isGM) return;
     const stack = buildStack(doc.layers);
@@ -124,10 +143,37 @@ export class Painter implements Easel, PointerTarget {
       canRedo,
       selected: selected ?? stack.find((row) => row.kind === "paint")?.id ?? null,
     });
+    this.#tool?.refresh?.();
+  }
+
+  get store(): PaintStore | null {
+    return this.#store;
+  }
+
+  viewOf(layer: string): LayerView | undefined {
+    return this.#views.get(layer);
+  }
+
+  createFloat(): LayerView {
+    return this.#createView(pad(this.limits, Math.max(this.limits.w, this.limits.h)));
+  }
+
+  redraw(): void {
+    this.#sync();
+  }
+
+  setCursor(cursor: string): void {
+    if (this.#overlay) this.#overlay.cursor = cursor;
+  }
+
+  /** The map was panned or zoomed. Lines on top of it keep their thickness on screen. */
+  onPan(): void {
+    this.#drawCursor();
+    this.items.redraw();
   }
 
   /** Players don't even draw a layer that is for the GM. */
-  #mayShow(meta: LayerMeta | undefined): boolean {
+  #mayShow(meta: LayerMeta | null | undefined): boolean {
     return !!meta && (!meta.gm || game.user.isGM);
   }
 
@@ -140,6 +186,8 @@ export class Painter implements Easel, PointerTarget {
     this.cancel();
     const name = ui.controls.control?.name === LAYER_NAME ? ui.controls.tool?.name : undefined;
     if (isToolName(name)) view.tool = name;
+    this.items.hover(null);
+    this.setCursor("crosshair");
     this.#drawCursor();
   }
 
@@ -149,6 +197,30 @@ export class Painter implements Easel, PointerTarget {
 
   finish(): void {
     this.#tool?.finish?.();
+  }
+
+  /** The Move tool's keys. False when there is nothing selected, which leaves the key to Foundry. */
+  nudge(x: number, y: number, fine: boolean): boolean {
+    return this.#tool?.nudge?.(x, y, fine) ?? false;
+  }
+
+  duplicate(): boolean {
+    return this.#tool?.duplicate?.() ?? false;
+  }
+
+  remove(): boolean {
+    return this.#tool?.remove?.() ?? false;
+  }
+
+  selectAll(): boolean {
+    return this.#tool?.selectAll?.() ?? false;
+  }
+
+  /** Stop what is being done, or else let go of the selection. */
+  escape(): boolean {
+    if (!this.busy && !this.#tool?.selected) return false;
+    this.cancel();
+    return true;
   }
 
   stepBack(): boolean {
@@ -186,6 +258,7 @@ export class Painter implements Easel, PointerTarget {
   }
 
   leave(): void {
+    this.items.hover(null);
     this.#pointerAt = null;
     this.#drawCursor();
   }
@@ -227,17 +300,22 @@ export class Painter implements Easel, PointerTarget {
       this.#addLayer(false);
     }
     const id = view.selected!;
-    const meta = store.doc.layers[id]!;
-    if (meta.locked || !meta.visible) {
-      ui.notifications.warn(t(meta.locked ? "Warn.Locked" : "Warn.Hidden", { name: meta.name }));
-      return false;
-    }
+    const meta = this.editable();
+    if (!meta) return false;
     const broadcast = (op: Op) => {
       if (!meta.gm) sendLive({ scene: store.scene.id!, layer: id, id: draft.id, op });
     };
     const draft = new Draft(id, this.#views.get(id)!.surface, broadcast);
     this.#draft = draft;
     return true;
+  }
+
+  editable(): LayerMeta | null {
+    const meta = view.selected ? this.#store?.doc.layers[view.selected] : undefined;
+    if (!meta) return null;
+    if (!meta.locked && meta.visible) return meta;
+    ui.notifications.warn(t(meta.locked ? "Warn.Locked" : "Warn.Hidden", { name: meta.name }));
+    return null;
   }
 
   show(op: OpDraft, points: Point[], dirty?: Rect): void {
@@ -250,7 +328,7 @@ export class Painter implements Easel, PointerTarget {
     if (!draft || !store) return;
     draft.stop();
     cancelLive();
-    const op = { ...draftOp, t: store.nextTime(draft.layer), pts: encodePoints(points) } as Op;
+    const op = { ...draftOp, t: store.clock(draft.layer)(), pts: encodePoints(points) } as Op;
     const segments = walls ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
     store.commit([setOp(draft.layer, draft.id, op)], segments.length ? [wallData(segments)] : []);
   }
@@ -264,11 +342,13 @@ export class Painter implements Easel, PointerTarget {
     sendLive({ scene: this.#store!.scene.id!, layer: draft.layer, id: draft.id, op: null });
   }
 
-  snap(point: Point): Point {
+  snap(point: Point, halves = false): Point {
     const origin = this.#origin;
+    // For halves, the same places Foundry snaps its own tiles to.
+    const { VERTEX, CENTER, CORNER, SIDE_MIDPOINT } = CONST.GRID_SNAPPING_MODES;
     const { x, y } = canvas.grid!.getSnappedPoint(
       { x: point.x + origin.x, y: point.y + origin.y },
-      { mode: CONST.GRID_SNAPPING_MODES.VERTEX },
+      { mode: halves ? VERTEX | CENTER | CORNER | SIDE_MIDPOINT : VERTEX, resolution: 1 },
     );
     return { x: x - origin.x, y: y - origin.y };
   }

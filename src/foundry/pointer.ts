@@ -104,6 +104,7 @@ export class PointerInput {
       points: (coalesced.length ? coalesced : [event]).map(toPoint),
       shift: event.shiftKey,
       alt: event.altKey,
+      ctrl: event.ctrlKey || event.metaKey,
       time: event.timeStamp,
     };
   }

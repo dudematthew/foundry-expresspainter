@@ -22,8 +22,15 @@ export interface PreparedOp {
   /** Is `path` an outline to be filled, or a centre line to be stroked at `lineWidth`? */
   render: "fill" | "stroke";
   lineWidth: number;
+  /** Where it was drawn. Everything else here is where it is now, `dx` and `dy` further on. */
   path: Path2D;
+  dx: number;
+  dy: number;
+  cuts: PreparedOp[];
 }
+
+/** An op's own geometry, before moves and cuts. */
+type Drawn = Omit<PreparedOp, "dx" | "dy" | "cuts">;
 
 /** perfect-freehand settings per brush. `thinning` is how much speed or pressure changes the width. */
 const FEEL: Record<Exclude<BrushKind, "marker">, { thinning: number; taper: number; simulated: number }> = {
@@ -33,10 +40,25 @@ const FEEL: Record<Exclude<BrushKind, "marker">, { thinning: number; taper: numb
 };
 
 export function prepareOp(id: string, op: Op, points = decodePoints(op.pts), finished = true): PreparedOp {
-  return op.k === "stroke" ? prepareStroke(id, op, points, finished) : prepareShape(id, op, points);
+  const drawn = op.k === "stroke" ? prepareStroke(id, op, points, finished) : prepareShape(id, op, points);
+  const cuts = (op.cuts ?? []).map((cut, i) => prepareOp(`${id}/${i}`, cut));
+  return shifted({ ...drawn, dx: 0, dy: 0, cuts }, op.dx ?? 0, op.dy ?? 0);
 }
 
-function prepareStroke(id: string, op: StrokeOp, points: Point[], finished: boolean): PreparedOp {
+/** The same thing somewhere else. */
+export function shifted(prepared: PreparedOp, dx: number, dy: number): PreparedOp {
+  if (!dx && !dy) return prepared;
+  const { spine, bounds } = prepared;
+  return {
+    ...prepared,
+    dx: prepared.dx + dx,
+    dy: prepared.dy + dy,
+    spine: spine.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
+    bounds: { ...bounds, x: bounds.x + dx, y: bounds.y + dy },
+  };
+}
+
+function prepareStroke(id: string, op: StrokeOp, points: Point[], finished: boolean): Drawn {
   const blur = op.size * 0.22 * op.soft;
   const size = Math.max(op.size - blur * 2, 0.5);
   const reach = op.size * 0.75 + blur * 3 + 1;
@@ -63,7 +85,7 @@ function prepareStroke(id: string, op: StrokeOp, points: Point[], finished: bool
   return { ...base, render: "fill", lineWidth: 0 };
 }
 
-function prepareShape(id: string, op: ShapeOp, points: Point[]): PreparedOp {
+function prepareShape(id: string, op: ShapeOp, points: Point[]): Drawn {
   const blur = 30 * op.soft;
   const path = new Path2D();
   const closed = op.shape !== "line";
@@ -108,6 +130,14 @@ export function touches({ op, spine, closed, reach, bounds }: PreparedOp, rect: 
   if (spine.length === 1) return true;
   for (let i = 1; i < spine.length; i++) if (segmentHits(spine[i - 1]!, spine[i]!, zone)) return true;
   return closed && segmentHits(spine.at(-1)!, spine[0]!, zone);
+}
+
+/** Are these the same picture? Ids stay the same when something is moved, so ids alone can't tell. */
+export function sameOp(a: Op, b: Op): boolean {
+  if (a === b) return true;
+  const plain = ({ dx = 0, dy = 0, cuts = [], ...rest }: Op) => JSON.stringify([dx, dy, cuts, Object.entries(rest).sort()]);
+  // Nearly every difference shows in these, and comparing them is cheap.
+  return a.t === b.t && (a.dx ?? 0) === (b.dx ?? 0) && (a.dy ?? 0) === (b.dy ?? 0) && a.pts === b.pts && plain(a) === plain(b);
 }
 
 export const isErase = (op: Op): boolean => op.k === "stroke" && !!op.erase;

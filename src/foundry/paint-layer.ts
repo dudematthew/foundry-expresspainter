@@ -82,6 +82,11 @@ export class PaintLayer extends foundry.canvas.layers.InteractionLayer {
 
   // @ts-expect-error fvtt-types has the return type wrong: Foundry 13 expects a boolean.
   protected override _onDeleteKey(): boolean {
-    return this.painter.stepBack();
+    return this.painter.stepBack() || this.painter.remove();
+  }
+
+  /** Foundry's Ctrl+A. */
+  protected _onSelectAllKey(): boolean {
+    return this.painter.selectAll();
   }
 }

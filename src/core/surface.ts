@@ -169,6 +169,11 @@ export class Surface {
 
   #draw(ctx: CanvasRenderingContext2D, chunk: Chunk, op: PreparedOp): void {
     const r = this.resolution;
+    if (op.cuts.length) {
+      // Cuts are costly to draw, and most don't reach this chunk.
+      const area = pad(chunk.rect, GUTTER / r);
+      op = { ...op, cuts: op.cuts.filter((cut) => touches(cut, { ...area, x: area.x - op.dx, y: area.y - op.dy })) };
+    }
     ctx.setTransform(r, 0, 0, r, GUTTER - chunk.rect.x * r, GUTTER - chunk.rect.y * r);
     drawOp(ctx, op, this.box);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -233,4 +238,4 @@ export class Surface {
   }
 }
 
-const byOrder = (a: PreparedOp, b: PreparedOp): number => a.op.t - b.op.t || (a.id < b.id ? -1 : 1);
+export const byOrder = (a: PreparedOp, b: PreparedOp): number => a.op.t - b.op.t || (a.id < b.id ? -1 : 1);

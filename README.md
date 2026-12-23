@@ -20,15 +20,29 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 
 | Key | |
 | --- | --- |
+| V | Move |
 | B, E | Brush, eraser |
 | L, R, O, P, F | Line, rectangle, ellipse, polygon, freeform area |
 | `[` `]` or Shift+wheel | Size |
 | Shift+click (brush, eraser) | Straight line from the last stroke |
 | Alt, Shift (line, rectangle, ellipse) | Keep proportions or angle, ignore the grid |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
-| Right-click or Escape while drawing | Cancel the stroke |
+| Right-click or Escape while drawing or dragging | Cancel |
 
 The keys only work while painting, and you can change them in Foundry's Configure Controls. Panning and zooming work as always.
+
+**Moving things.** With the Move tool, drag anything you have painted. It finds the topmost thing under the pointer, on any layer that isn't locked or hidden.
+
+| | |
+| --- | --- |
+| Shift+click, Shift+drag a box | Select several things on a layer |
+| Alt+drag, Ctrl+D | Copy |
+| Ctrl+drag | Move the whole layer |
+| Arrow keys, with Shift | One square, a tenth of a square |
+| Hold Shift while dragging | Ignore the grid |
+| Delete, Ctrl+A, Escape | Remove, select all, let go |
+
+Marks made with the eraser go along with the thing they are on. Walls don't: they are separate from the paint.
 
 **Layers.** Drag a layer above or below Tiles, Tokens and the rest. The eye hides it for everyone, the people icon makes it GM-only, and a double click renames it.
 

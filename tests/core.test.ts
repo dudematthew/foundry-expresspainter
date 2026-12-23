@@ -11,6 +11,7 @@ const layer = (slot: Slot, sort = 0): LayerMeta => ({
   name: "x", slot, sort, opacity: 1, visible: true, gm: false, locked: false,
 });
 const op = { k: "stroke", t: 1, a: 1, pts: "" } as unknown as Op;
+const saved = { ...op, dx: 0, dy: 0, cuts: [] };
 
 describe("codec", () => {
   it("round-trips to an eighth of a pixel, negatives and big jumps included", () => {
@@ -59,7 +60,7 @@ describe("queue", () => {
     q.push(setOp("a", "one", op));
     q.push(setOp("a", "two", op));
     q.push({ path: ["ops", "a", "one"], value: DELETE });
-    expect(q.shift("f")).toEqual({ "f.ops.a.two": op, "f.ops.a.-=one": null });
+    expect(q.shift("f")).toEqual({ "f.ops.a.two": saved, "f.ops.a.-=one": null });
     expect(q.empty).toBe(true);
   });
   it("splits delete-then-write, which Foundry can't do in one go", () => {
@@ -67,7 +68,7 @@ describe("queue", () => {
     q.push({ path: ["ops", "a"], value: DELETE });
     q.push(setOp("a", "one", op));
     expect(q.shift("f")).toEqual({ "f.ops.-=a": null });
-    expect(q.shift("f")).toEqual({ "f.ops.a.one": op });
+    expect(q.shift("f")).toEqual({ "f.ops.a.one": saved });
   });
   it("forgets writes under something deleted later", () => {
     const q = new PatchQueue();

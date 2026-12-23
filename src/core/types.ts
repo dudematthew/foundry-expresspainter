@@ -29,6 +29,11 @@ interface BaseOp {
   soft: number;
   /** Points relative to the scene's top-left corner, see codec.ts. */
   pts: string;
+  /** How far it has been moved since it was drawn. Texture and grain move along with it. */
+  dx?: number;
+  dy?: number;
+  /** Eraser marks it took along when it was moved, relative to where it was drawn. */
+  cuts?: StrokeOp[];
 }
 
 export interface StrokeOp extends BaseOp {
@@ -49,7 +54,7 @@ export interface ShapeOp extends BaseOp {
   width: number;
 }
 
-/** One immutable thing the GM did. A layer is an ordered list of these. */
+/** One thing the GM did. A layer is an ordered list of these. An op is replaced as a whole, never modified. */
 export type Op = StrokeOp | ShapeOp;
 
 /** The fixed Foundry layer that a paint layer sits directly on top of, bottom to top. */

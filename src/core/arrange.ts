@@ -1,0 +1,174 @@
+import { scratchContext } from "./materials";
+import { isErase, shifted, type PreparedOp } from "./prepare";
+import { boundsOf, intersects, pad, segmentHits, union } from "./rect";
+import type { Op, Point, Rect, StrokeOp } from "./types";
+
+/** Moving, copying and finding single things on a layer. */
+
+let probe: CanvasRenderingContext2D | undefined;
+
+/** Is there paint of this op at a point, or within `reach` of it? */
+export function covers(prepared: PreparedOp, point: Point, reach: number): boolean {
+  const { op, bounds, path, cuts, dx, dy, render, lineWidth } = prepared;
+  if (!contains(pad(bounds, reach), point)) return false;
+  const p = { x: point.x - dx, y: point.y - dy };
+  if (cuts.some((cut) => covers(cut, p, 0))) return false;
+  const ctx = (probe ??= scratchContext(1, 1));
+  ctx.lineCap = ctx.lineJoin = "round";
+  const near = (width: number) => {
+    ctx.lineWidth = width + reach * 2;
+    return ctx.lineWidth > 0 && width + reach > 0 && ctx.isPointInStroke(path, p.x, p.y);
+  };
+  if (op.k === "stroke") return render === "stroke" ? near(lineWidth) : ctx.isPointInPath(path, p.x, p.y) || near(0);
+  return (!!op.fill && (ctx.isPointInPath(path, p.x, p.y) || near(0))) || (!!op.line && near(lineWidth));
+}
+
+/** The topmost thing at a point. What has been erased there doesn't count. */
+export function topmostAt(ops: readonly PreparedOp[], point: Point, reach: number): PreparedOp | null {
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const op = ops[i]!;
+    if (isErase(op.op)) {
+      if (covers(op, point, 0)) return null;
+    } else if (covers(op, point, reach)) return op;
+  }
+  return null;
+}
+
+const halfWidth = ({ op, blur }: PreparedOp): number =>
+  (op.k === "stroke" ? op.size / 2 : op.line ? op.width / 2 : 0) + blur;
+
+/** The rectangle around what you can see of something. */
+export const frameOf = (prepared: PreparedOp): Rect => pad(boundsOf(prepared.spine), halfWidth(prepared));
+
+export const frameAround = (ops: readonly PreparedOp[]): Rect | null =>
+  ops.length ? ops.map(frameOf).reduce(union) : null;
+
+/** Things that lie entirely inside an area, so that a box around a table doesn't pick up the floor under it. */
+export const enclosed = (ops: readonly PreparedOp[], area: Rect): PreparedOp[] =>
+  ops.filter((op) => {
+    if (isErase(op.op)) return false;
+    const frame = frameOf(op);
+    return contains(area, frame) && contains(area, { x: frame.x + frame.w, y: frame.y + frame.h });
+  });
+
+/** Does an eraser stroke take anything off this op? */
+export function erases(eraser: PreparedOp, target: PreparedOp): boolean {
+  if (!intersects(eraser.bounds, target.bounds)) return false;
+  const distance = halfWidth(eraser) + halfWidth(target);
+  const zone = pad(boundsOf(target.spine), distance);
+  // Most of a long stroke is usually nowhere near.
+  const near = segments(eraser).filter(([a, b]) => segmentHits(a, b, zone));
+  if (!near.length) return false;
+  const filled = target.op.k === "shape" && !!target.op.fill;
+  if (filled && eraser.spine.some((p) => inPolygon(p, target.spine))) return true;
+  const rims = segments(target);
+  return near.some(([a, b]) => {
+    const reached = pad(boundsOf([a, b]), distance);
+    return rims.some(([c, d]) => segmentHits(c, d, reached) && gap(a, b, c, d) < distance);
+  });
+}
+
+/**
+ * Work out what a move does to a layer.
+ *
+ * An eraser stroke removes paint from everything drawn before it, wherever that is. So a thing that moves takes
+ * along the marks made on it, and comes to the top if it would otherwise end up under an old eraser stroke and
+ * vanish. In all other cases the order of things stays as it was.
+ */
+export function planMove(
+  ops: readonly PreparedOp[],
+  ids: ReadonlySet<string>,
+  dx: number,
+  dy: number,
+  nextTime: () => number,
+): Map<string, Op> {
+  const moved = pickUp(ops, ids).map(({ item, op, later }) => {
+    const there = shifted(item, dx, dy);
+    return { id: item.id, op: place(op, dx, dy), hidden: later.some((eraser) => erases(eraser, there)) };
+  });
+  const raise = moved.some((m) => m.hidden);
+  return new Map(moved.map(({ id, op }) => [id, raise ? { ...op, t: nextTime() } : op]));
+}
+
+/** Copies come out on top, in the same order as the originals. */
+export function planCopy(
+  ops: readonly PreparedOp[],
+  ids: ReadonlySet<string>,
+  dx: number,
+  dy: number,
+  nextTime: () => number,
+  newId: () => string,
+): Map<string, Op> {
+  return new Map(pickUp(ops, ids).map(({ op }) => [newId(), { ...place(op, dx, dy), t: nextTime() }]));
+}
+
+/** Is this all there is? Then its eraser strokes can simply come along, with nothing left to look after. */
+export const isEverything = (ops: readonly PreparedOp[], ids: ReadonlySet<string>): boolean =>
+  ops.every((o) => ids.has(o.id) || isErase(o.op));
+
+/** Move everything on a layer, eraser strokes included. Nothing changes but the place. */
+export const planShift = (ops: readonly PreparedOp[], dx: number, dy: number): Map<string, Op> =>
+  new Map(ops.map(({ id, op }) => [id, place(op, dx, dy)]));
+
+/** Keep at least a corner of something in reach, so nothing can be lost beyond the edge of the map. */
+export function keepInReach(frame: Rect, limits: Rect, margin: number, by: Point): Point {
+  const clamp = (v: number, min: number, max: number) => (min > max ? v : Math.min(Math.max(v, min), max));
+  return {
+    x: clamp(by.x, limits.x + margin - frame.x - frame.w, limits.x + limits.w - margin - frame.x),
+    y: clamp(by.y, limits.y + margin - frame.y - frame.h, limits.y + limits.h - margin - frame.y),
+  };
+}
+
+/** The chosen things with the eraser marks on them turned into cuts, and the eraser strokes that came later. */
+function pickUp(ops: readonly PreparedOp[], ids: ReadonlySet<string>) {
+  return ops.flatMap((item, index) => {
+    if (!ids.has(item.id) || isErase(item.op)) return [];
+    const later = ops.slice(index + 1).filter((o) => isErase(o.op));
+    const marks = later
+      .filter((eraser) => erases(eraser, item))
+      .map((eraser) => place(eraser.op as StrokeOp, -item.dx, -item.dy));
+    const op: Op = marks.length ? { ...item.op, cuts: [...(item.op.cuts ?? []), ...marks] } : item.op;
+    return [{ item, op, later }];
+  });
+}
+
+const place = <T extends Op>(op: T, dx: number, dy: number): T => ({
+  ...op,
+  dx: round((op.dx ?? 0) + dx),
+  dy: round((op.dy ?? 0) + dy),
+});
+const round = (v: number): number => Math.round(v * 100) / 100 || 0;
+
+export const contains = (r: Rect, p: Point): boolean =>
+  p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+function segments({ spine, closed }: PreparedOp): Array<[Point, Point]> {
+  if (spine.length === 1) return [[spine[0]!, spine[0]!]];
+  const list = spine.slice(1).map((p, i): [Point, Point] => [spine[i]!, p]);
+  if (closed) list.push([spine.at(-1)!, spine[0]!]);
+  return list;
+}
+
+function inPolygon(p: Point, polygon: readonly Point[]): boolean {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i]!;
+    const b = polygon[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** The distance between two segments, zero when they cross. */
+function gap(a: Point, b: Point, c: Point, d: Point): number {
+  const side = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return 0;
+  return Math.min(toSegment(a, c, d), toSegment(b, c, d), toSegment(c, a, b), toSegment(d, a, b));
+}
+
+function toSegment(p: Point, a: Point, b: Point): number {
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const length = dx * dx + dy * dy;
+  const t = length ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length)) : 0;
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}

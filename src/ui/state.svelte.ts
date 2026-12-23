@@ -1,7 +1,7 @@
 import type { StackRow } from "../core/stack";
 import type { BrushKind, Paint } from "../core/types";
 
-export type ToolName = "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free";
+export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free";
 
 /** What the GM has set up. Remembered per browser. */
 export interface ToolOptions {
@@ -45,6 +45,8 @@ export const view = $state({
   tool: "brush" as ToolName,
   stack: [] as StackRow[],
   selected: null as string | null,
+  /** How many things the Move tool has selected. */
+  picked: 0,
   canUndo: false,
   canRedo: false,
 });
@@ -58,6 +60,7 @@ export function stepSize(direction: number): void {
     const next = v * 1.12 ** direction;
     return Math.min(600, Math.max(1, Math.abs(next - v) < 1 ? v + Math.sign(direction) : Math.round(next)));
   };
+  if (view.tool === "move") return;
   if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);
   else options.lineWidth = step(options.lineWidth);
 }

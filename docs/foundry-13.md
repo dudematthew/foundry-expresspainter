@@ -14,7 +14,7 @@ Checked against the client source of 13.351, which every install has in `resourc
 - `layerOptions.name`, the key above and the scene control's name must all be the same. `activate()` relies on it.
 - Override `hookName`, or hooks will be named after a class name that a bundler may change.
 - `options` on a layer is taken by Foundry.
-- `_draw` and `_tearDown` run on every redraw, and `canvas.primary` is torn down on its own, so check `destroyed` before destroying anything in it.
+- `_draw` and `_tearDown` run on every redraw, and `canvas.primary` is torn down on its own and first, so check `destroyed` before touching anything in it. It destroys your sprites but not their textures: keep a reference and destroy those yourself.
 
 ## Scene controls
 - In v13 controls and tools are objects keyed by name, not arrays. Use `onChange`, not `onClick`.
@@ -22,10 +22,12 @@ Checked against the client source of 13.351, which every install has in `resourc
 
 ## Mouse
 - `MouseInteractionManager` starts a drag after 10 px, limits it to one update per frame and pings on a long press. For drawing, take the pointer events yourself, in the capture phase on `window`.
+- Arrow keys, Ctrl+A, Ctrl+D and Delete already mean something. A keybinding with `PRIORITY` that returns `false` when it has nothing to do lets Foundry have them.
 - Wheel events with Ctrl may come from pinching a touchpad. Use Shift for shortcuts.
 
 ## Data
 - `scene.update({"flags.<id>.a.b": value})` sends only the difference. Delete with `"flags.<id>.a.-=b": null`. Never delete a key and write below it in the same update.
+- Updates are merged into what is there. Writing an object that lacks a key leaves the old value of that key in place, so write defaults out (see `PatchQueue.shift`).
 - Updating flags does not redraw the canvas. The list of keys that do is in `documents/scene.mjs`, `_onUpdate`.
 - `game.socket.on("module.<id>", (data, userId) => …)`: the server adds the sender's id, so it can be trusted. Needs `"socket": true` in the manifest. The sender doesn't get its own message.
 

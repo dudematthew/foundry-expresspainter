@@ -1,5 +1,5 @@
 import type { PaintBox } from "../core/materials";
-import { prepareOp } from "../core/prepare";
+import { prepareOp, sameOp } from "../core/prepare";
 import { GUTTER, Surface, TEXELS, type Chunk } from "../core/surface";
 import type { LayerMeta, Op, Rect, Slot } from "../core/types";
 
@@ -10,10 +10,10 @@ type Sortable = PIXI.Container & { elevation: number; sortLayer: number; sort: n
 export class LayerView {
   readonly surface: Surface;
   readonly #container = new PIXI.Container() as Sortable;
-  readonly #sprites = new Map<Chunk, PIXI.Sprite>();
-  readonly #ops = new Set<string>();
+  readonly #sprites = new Map<Chunk, { sprite: PIXI.Sprite; texture: PIXI.Texture }>();
+  readonly #ops = new Map<string, Op>();
 
-  constructor(resolution: number, limits: Rect, box: PaintBox, origin: PIXI.IPointData) {
+  constructor(resolution: number, limits: Rect, box: PaintBox, private readonly origin: PIXI.IPointData) {
     this.#container.eventMode = "none";
     this.#container.position.set(origin.x, origin.y);
     this.surface = new Surface(resolution, limits, box, {
@@ -25,17 +25,32 @@ export class LayerView {
   }
 
   /** Bring the picture in line with what is saved. */
-  sync(meta: LayerMeta, ops: Record<string, Op>, foregroundElevation: number): void {
+  sync(
+    meta: LayerMeta,
+    ops: Record<string, Op>,
+    foregroundElevation: number,
+    /** Leave these out: they are being carried around. */
+    absent?: ReadonlySet<string>,
+  ): void {
     Object.assign(this.#container, placeInScene(meta.slot, foregroundElevation), { sort: meta.sort });
     this.#container.alpha = meta.opacity;
     this.#container.visible = meta.visible;
     canvas.primary!.sortDirty = true;
 
-    const added = Object.keys(ops).filter((id) => !this.#ops.has(id));
-    const removed = new Set([...this.#ops].filter((id) => !(id in ops)));
-    for (const id of added) this.#ops.add(id);
-    for (const id of removed) this.#ops.delete(id);
-    this.surface.update(added.map((id) => prepareOp(id, ops[id]!)), removed);
+    const removed = new Set<string>();
+    for (const [id, op] of this.#ops) {
+      if (id in ops && !absent?.has(id) && sameOp(op, ops[id]!)) continue;
+      removed.add(id);
+      this.#ops.delete(id);
+    }
+    const added = Object.entries(ops).filter(([id]) => !this.#ops.has(id) && !absent?.has(id));
+    for (const [id, op] of added) this.#ops.set(id, op);
+    this.surface.update(added.map(([id, op]) => prepareOp(id, op)), removed);
+  }
+
+  /** Show the whole picture somewhere else, without redrawing it. */
+  offset(x: number, y: number): void {
+    if (!this.#container.destroyed) this.#container.position.set(this.origin.x + x, this.origin.y + y);
   }
 
   destroy(): void {
@@ -51,21 +66,21 @@ export class LayerView {
       mipmap: canvas.performance?.mipmap === "OFF" ? OFF : ON,
     });
     const inner = TEXELS - 2 * GUTTER;
-    const sprite = new PIXI.Sprite(new PIXI.Texture(base, new PIXI.Rectangle(GUTTER, GUTTER, inner, inner)));
+    const texture = new PIXI.Texture(base, new PIXI.Rectangle(GUTTER, GUTTER, inner, inner));
+    const sprite = new PIXI.Sprite(texture);
     sprite.position.set(chunk.rect.x, chunk.rect.y);
     sprite.scale.set(1 / resolution);
     sprite.cullable = true;
-    this.#sprites.set(chunk, sprite);
-    this.#container.addChild(sprite);
+    this.#sprites.set(chunk, { sprite, texture });
+    if (!this.#container.destroyed) this.#container.addChild(sprite);
   }
 
   #remove(chunk: Chunk): void {
-    const sprite = this.#sprites.get(chunk);
+    const entry = this.#sprites.get(chunk);
     this.#sprites.delete(chunk);
-    if (!sprite) return;
-    const { texture } = sprite;
-    if (!sprite.destroyed) sprite.destroy();
-    texture?.destroy(true);
+    // Foundry may have destroyed the sprite already, but never its texture.
+    if (!entry?.sprite.destroyed) entry?.sprite.destroy();
+    entry?.texture.destroy(true);
   }
 }
 

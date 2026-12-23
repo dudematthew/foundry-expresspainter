@@ -37,6 +37,16 @@
       {/each}
     </div>
     <PaintPicker bind:value={options.paint} />
+  {:else if view.tool === "move"}
+    <div class="picked">
+      <span>{view.picked ? t("Move.Selected", { count: String(view.picked) }) : t("Move.None")}</span>
+      <button type="button" disabled={!view.picked} aria-label={t("Move.duplicate")} data-tooltip={t("Move.duplicate")} onclick={() => painter.duplicate()}>
+        <i class="fa-solid fa-clone" inert></i>
+      </button>
+      <button type="button" disabled={!view.picked} aria-label={t("Move.remove")} data-tooltip={t("Move.remove")} onclick={() => painter.remove()}>
+        <i class="fa-solid fa-trash" inert></i>
+      </button>
+    </div>
   {:else if view.tool !== "eraser"}
     {#if hasFill}
       <div class="segments">
@@ -57,17 +67,19 @@
     {/if}
   {/if}
 
-  {#if isFreehand()}
-    <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" />
-  {:else}
-    <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" />
-  {/if}
-  {#if view.tool !== "eraser"}
-    <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
-  {/if}
-  <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
-  {#if isFreehand() || view.tool === "free"}
-    <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent />
+  {#if view.tool !== "move"}
+    {#if isFreehand()}
+      <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" />
+    {:else}
+      <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" />
+    {/if}
+    {#if view.tool !== "eraser"}
+      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
+    {/if}
+    <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
+    {#if isFreehand() || view.tool === "free"}
+      <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent />
+    {/if}
   {/if}
 
   {#if !isFreehand()}
@@ -75,7 +87,9 @@
       {#if view.tool !== "free"}
         <label data-tooltip={t("Option.snapHint")}><input type="checkbox" bind:checked={options.snap} />{t("Option.snap")}</label>
       {/if}
-      <label data-tooltip={t("Option.wallsHint")}><input type="checkbox" bind:checked={options.walls} />{t("Option.walls")}</label>
+      {#if view.tool !== "move"}
+        <label data-tooltip={t("Option.wallsHint")}><input type="checkbox" bind:checked={options.walls} />{t("Option.walls")}</label>
+      {/if}
     </div>
   {/if}
   <p class="tip">{t(`Tip.${view.tool}`)}</p>
@@ -130,6 +144,22 @@
     border: none;
     background: none;
     box-shadow: none;
+  }
+  .picked {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .picked span {
+    flex: 1;
+  }
+  .picked button {
+    width: 30px;
+    height: 28px;
+    padding: 0;
+  }
+  .picked i {
+    margin: 0;
   }
   .checks {
     display: flex;

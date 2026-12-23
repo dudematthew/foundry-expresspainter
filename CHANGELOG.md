@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- New Move tool (V): drag anything you have painted, on whichever layer it is
+- Shift+click or Shift+drag a box to select several things. Alt+drag or Ctrl+D copies them, Delete removes them, arrow keys nudge them
+- Ctrl+drag moves a whole layer
+- Fixed: switching to another scene in the middle of a stroke could cause an error
+- Fixed: textures of a scene's paint were not released right away when leaving it
+
 ## 0.1.0
 
 First version.

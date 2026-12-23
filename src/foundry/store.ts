@@ -12,9 +12,12 @@ interface HistoryEntry {
   undo: Patch[];
   redo: Patch[];
   creations: Creation[];
+  merge?: string | undefined;
+  time: number;
 }
 
 const HISTORY_LIMIT = 200;
+const MERGE_WITHIN = 1000;
 
 /**
  * The paint of one scene. It lives in the scene's flags, so it is saved, copied, exported and sent to players
@@ -58,15 +61,26 @@ export class PaintStore {
     return this.#redo.length > 0;
   }
 
-  /** An ever-increasing number that puts new ops on top of all existing ones. */
-  nextTime(layer: string): number {
+  /** Gives out ever-increasing numbers that put new ops on top of all existing ones. */
+  clock(layer: string): () => number {
     const newest = Object.values(this.doc.ops[layer] ?? {}).reduce((max, op) => Math.max(max, op.t), 0);
-    return (this.#clock = Math.max(Date.now(), this.#clock + 1, newest + 1));
+    return () => (this.#clock = Math.max(Date.now(), this.#clock + 1, newest + 1));
   }
 
-  /** Make a change that can be undone. */
-  commit(patches: Patch[], creations: Creation[] = []): void {
-    this.#undo.push({ undo: this.#apply(patches), redo: patches, creations });
+  /**
+   * Make a change that can be undone.
+   * @param merge  Changes in quick succession with the same name become one undo step, as for a held arrow key.
+   *               They have to replace the same things each time.
+   */
+  commit(patches: Patch[], creations: Creation[] = [], merge?: string): void {
+    const undo = this.#apply(patches);
+    const last = this.#undo.at(-1);
+    const now = performance.now();
+    if (merge && last?.merge === merge && now - last.time < MERGE_WITHIN && !this.#redo.length) {
+      Object.assign(last, { redo: patches, time: now });
+      return this.onChange();
+    }
+    this.#undo.push({ undo, redo: patches, creations, merge, time: now });
     if (this.#undo.length > HISTORY_LIMIT) this.#undo.shift();
     this.#redo = [];
     this.onChange();

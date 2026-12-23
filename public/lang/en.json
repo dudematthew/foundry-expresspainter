@@ -2,6 +2,7 @@
   "EXPRESS_PAINTER": {
     "Title": "Express Painter",
     "Tool": {
+      "move": "Move",
       "brush": "Brush",
       "eraser": "Eraser",
       "line": "Line",
@@ -11,6 +12,7 @@
       "free": "Freeform Area"
     },
     "Tip": {
+      "move": "Drag something to move it. Shift+click or Shift+drag a box selects several, Alt+drag copies, Ctrl+drag moves the whole layer. Arrow keys, Delete and Ctrl+D work too.",
       "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke.",
       "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
       "line": "Alt locks the angle. Shift ignores the grid.",
@@ -29,6 +31,12 @@
       "markerHint": "Even width, for terrain, roads and rivers",
       "chalk": "Chalk",
       "chalkHint": "Rough, dusty line"
+    },
+    "Move": {
+      "None": "Nothing selected",
+      "Selected": "{count} selected",
+      "duplicate": "Duplicate",
+      "remove": "Delete"
     },
     "Shape": { "fill": "Fill", "line": "Outline" },
     "Paint": {
@@ -91,7 +99,12 @@
       "larger": "Larger brush",
       "redo": "Redo",
       "finish": "Close the polygon",
-      "cancel": "Cancel the current stroke"
+      "cancel": "Cancel the current stroke or selection",
+      "duplicate": "Duplicate the selection",
+      "nudgeLeft": "Move the selection left",
+      "nudgeRight": "Move the selection right",
+      "nudgeUp": "Move the selection up",
+      "nudgeDown": "Move the selection down"
     },
     "Panel": { "Show": "Show the painter panel" },
     "Setting": {

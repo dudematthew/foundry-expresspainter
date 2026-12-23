@@ -81,7 +81,10 @@ export class PatchQueue {
     const update: Record<string, unknown> = {};
     for (const [key, value] of batch) {
       if (value !== DELETE) {
-        update[`${prefix}.${key}`] = value;
+        // Foundry merges objects, so a key that is missing would keep its old value on the server.
+        // For an op that was never moved, "missing" has to be said out loud.
+        const isOp = key.startsWith("ops.") && key.split(".").length === 3;
+        update[`${prefix}.${key}`] = isOp ? { dx: 0, dy: 0, cuts: [], ...(value as Op) } : value;
         continue;
       }
       const dot = key.lastIndexOf(".");
