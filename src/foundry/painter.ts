@@ -19,6 +19,8 @@ import { Draft } from "./draft";
 import { LayerView } from "./layer-view";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
 import { PointerInput, type PointerTarget } from "./pointer";
+import { Stamper, thumbnail } from "./stamper";
+import { stamps } from "./stamps";
 import { PaintStore } from "./store";
 
 /** An eyedropper, with its tip where you click. */
@@ -36,6 +38,7 @@ const LIVE_TIMEOUT = 5000;
 export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly options = options;
   readonly items = new Arranger(this);
+  readonly stamp = new Stamper(this);
   readonly #views = new Map<string, LayerView>();
   readonly #expiry = new Map<string, number>();
   readonly #pointer = new PointerInput(this, () => this.#origin);
@@ -91,6 +94,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.cancel();
     this.#closing = false;
     this.items.close();
+    this.stamp.hide();
     if (this.#box) this.#box.onLoad = () => {};
     this.#views.forEach((v) => v.destroy());
     this.#views.clear();
@@ -236,11 +240,26 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   copy(): boolean {
-    return this.#tool?.copy?.() ?? false;
+    if (this.busy || !this.#tool?.selected) return false;
+    const clip = this.#tool.clip?.();
+    if (clip) this.items.hold(clip);
+    return true;
   }
 
   cut(): boolean {
-    return this.#tool?.cut?.() ?? false;
+    if (this.busy || !this.#tool?.selected) return false;
+    const clip = this.items.editable() && this.#tool.clip?.();
+    if (clip) {
+      this.items.hold(clip);
+      this.remove();
+    }
+    return true;
+  }
+
+  /** Make a stamp out of what is selected. */
+  async saveStamp(): Promise<void> {
+    const clip = this.#tool?.clip?.();
+    if (clip) await stamps.add(clip, thumbnail(clip, this.#box!));
   }
 
   /** Paste at the pointer, or in the place it was copied from. Works with any tool, and ends with what was pasted selected. */
@@ -330,6 +349,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   leave(): void {
     this.items.hover(null);
+    this.#tool?.leave?.();
     this.#pointerAt = null;
     this.#drawCursor();
   }
@@ -426,20 +446,22 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   begin(erasing: boolean): boolean {
     const store = this.#store;
     if (!store) return false;
-    if (!view.selected) {
-      if (erasing) return false;
-      // The first stroke on a fresh scene shouldn't need any setting up.
-      this.#addLayer(false);
-    }
-    const id = view.selected!;
-    const meta = this.editable();
+    if (!view.selected && erasing) return false;
+    const meta = this.target();
     if (!meta) return false;
+    const id = view.selected!;
     const broadcast = (op: Op) => {
       if (!meta.gm) sendLive({ scene: store.scene.id!, layer: id, id: draft.id, op });
     };
     const draft = new Draft(id, this.#views.get(id)!.surface, broadcast);
     this.#draft = draft;
     return true;
+  }
+
+  target(): LayerMeta | null {
+    // The first stroke on a fresh scene shouldn't need any setting up.
+    if (!view.selected) this.#addLayer(false);
+    return this.editable();
   }
 
   editable(): LayerMeta | null {

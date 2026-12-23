@@ -9,7 +9,8 @@
       "rect": "Rectangle",
       "ellipse": "Ellipse",
       "polygon": "Polygon",
-      "free": "Freeform Area"
+      "free": "Freeform Area",
+      "stamp": "Stamp"
     },
     "Tip": {
       "move": "Drag around any part of the picture, then drag it somewhere else. Alt+drag copies it, Delete erases it, and the handles resize and turn. Ctrl+drag moves the whole layer.",
@@ -20,7 +21,8 @@
       "rect": "Alt makes a square. Shift ignores the grid.",
       "ellipse": "Alt makes a circle. Shift ignores the grid.",
       "polygon": "Click each corner. Double-click or Enter closes the shape, and Ctrl+Z takes back a corner.",
-      "free": "Trace the outline in one go. It closes by itself."
+      "free": "Trace the outline in one go. It closes by itself.",
+      "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid."
     },
     "Brush": {
       "Label": "Brush",
@@ -44,8 +46,17 @@
       "None": "Nothing selected",
       "Selected": "{count} selected",
       "Area": "Area selected",
+      "stamp": "Save as a stamp, to use again on any scene",
       "duplicate": "Duplicate",
       "remove": "Delete"
+    },
+    "Stamp": {
+      "Name": "Stamp {n}",
+      "Heading": "Stamps",
+      "None": "No stamps yet. Select something with Select and move, then press the stamp button there.",
+      "rename": "Name of the stamp",
+      "remove": "Delete this stamp",
+      "size": "Size"
     },
     "Shape": { "fill": "Fill", "line": "Outline" },
     "Paint": {
@@ -152,14 +163,17 @@
       "NoPaint": "There is nothing to take a color from here.",
       "Empty": "There is nothing on this layer yet.",
       "Flat": "This layer is already flat.",
+      "LargeStamp": "That is too much for one stamp. Flatten the layer first, or select less.",
       "Changed": "Someone changed the layer in the meantime, so it was left as it is."
     },
     "Error": {
+      "Stamp": "The stamp could not be saved. Only users who may change the world's settings can do that.",
       "Save": "Your last changes could not be saved, so the scene was set back to its last saved state. Details are in the console (F12).",
       "Upload": "The layer could not be uploaded, so it was left as it is."
     },
-    "Done": { "Flat": "“{name}” is now a single picture. Undo brings the strokes back.", "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
+    "Done": { "Stamp": "Saved as “{name}”. You find it in the Stamp tool (T).", "Flat": "“{name}” is now a single picture. Undo brings the strokes back.", "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
     "Confirm": {
+      "Stamp": "Delete “{name}”? This can't be undone. What was already placed with it stays.",
       "WallsTitle": "Build walls",
       "Walls": "This makes {count} walls, which can slow down vision and lighting. Build them anyway?"
     }

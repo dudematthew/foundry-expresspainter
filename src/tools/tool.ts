@@ -1,3 +1,4 @@
+import type { Clip } from "../core/clip";
 import type { Frame, Grip, Resize } from "../core/frame";
 import type { Well } from "../core/recolor";
 import type { Op, Paint, Point, Rect } from "../core/types";
@@ -25,6 +26,15 @@ export interface Easel {
   /** Show the size of something in grid units next to the pointer, or how far it is turned. */
   measure(size: { width: number; height?: number } | { angle: number } | null, at?: Point): void;
   readonly items: Items;
+  readonly stamp: Stamping;
+}
+
+/** Putting the chosen stamp somewhere. */
+export interface Stamping {
+  /** Show what a click would do. `free` ignores the grid. */
+  show(at: Point, angle: number, free: boolean): void;
+  hide(): void;
+  put(at: Point, angle: number, free: boolean): void;
 }
 
 type Ids = ReadonlySet<string>;
@@ -84,8 +94,7 @@ export interface Items {
   remove(ids: Ids): void;
   /** Give things another fill or line, or with null none. */
   recolor(ids: Ids, well: Well, paint: Paint | null): void;
-  copy(ids: Ids): void;
-  cut(ids: Ids): void;
+  clip(ids: Ids): Clip | null;
 
   /* Parts of the picture, which don't care what is a thing and what isn't. */
 
@@ -106,7 +115,8 @@ export interface Items {
   nudgeArea(area: Area, by: Point): Area;
   turnArea(area: Area, angle: number): Area;
   removeArea(area: Area): void;
-  copyArea(area: Area): void;
+  /** The paint in it on its own, or null if there is none. */
+  clipArea(area: Area): Clip | null;
   /** An area around these things, or around everything on the layer. */
   areaAround(ids: Iterable<string> | null): Area | null;
 }
@@ -143,11 +153,13 @@ export interface Tool {
   remove?(): boolean;
   /** Repaint what is selected. False if nothing is. */
   recolor?(well: Well, paint: Paint | null): boolean;
-  copy?(): boolean;
-  cut?(): boolean;
+  /** What is selected, to be copied or made into a stamp. */
+  clip?(): Clip | null;
   /** Select these, which are on the selected layer. */
   take?(ids: string[]): void;
   selectAll?(): boolean;
+  /** The pointer left the map. */
+  leave?(): void;
   /** What is on the canvas changed. */
   refresh?(): void;
   cancel(): void;

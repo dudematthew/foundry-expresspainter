@@ -4,6 +4,7 @@
   import LayerStack from "./LayerStack.svelte";
   import PaintPicker from "./PaintPicker.svelte";
   import Slider from "./Slider.svelte";
+  import StampPicker from "./StampPicker.svelte";
   import { isFreehand, options, sizeKey, view } from "./state.svelte";
 
   let { painter }: { painter: Painter } = $props();
@@ -59,6 +60,9 @@
     </div>
     <div class="picked">
       <span>{view.area ? t("Move.Area") : view.picked ? t("Move.Selected", { count: String(view.picked) }) : t("Move.None")}</span>
+      <button type="button" disabled={!view.picked && !view.area} aria-label={t("Move.stamp")} data-tooltip={t("Move.stamp")} onclick={() => void painter.saveStamp()}>
+        <i class="fa-solid fa-stamp" inert></i>
+      </button>
       <button type="button" disabled={!view.picked && !view.area} aria-label={t("Move.duplicate")} data-tooltip={t("Move.duplicate")} onclick={() => painter.duplicate()}>
         <i class="fa-solid fa-clone" inert></i>
       </button>
@@ -80,6 +84,8 @@
       {/if}
       <PaintPicker {painter} bind:value={() => look?.[target] ?? "", (paint) => painter.recolor(target, paint)} />
     {/if}
+  {:else if view.tool === "stamp"}
+    <StampPicker />
   {:else if view.tool !== "eraser"}
     {#if hasFill}
       <div class="segments">
@@ -100,7 +106,7 @@
     {/if}
   {/if}
 
-  {#if view.tool !== "move"}
+  {#if view.tool !== "move" && view.tool !== "stamp"}
     {#if isFreehand()}
       <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" />
     {:else}
@@ -124,7 +130,7 @@
         <label data-tooltip={t("Option.wholeHint")}>
           <input type="checkbox" bind:checked={() => options.whole, (whole) => painter.setWhole(whole)} />{t("Option.whole")}
         </label>
-      {:else}
+      {:else if view.tool !== "stamp"}
         <label data-tooltip={t("Option.wallsHint")}><input type="checkbox" bind:checked={options.walls} />{t("Option.walls")}</label>
       {/if}
     </div>

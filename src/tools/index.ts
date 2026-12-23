@@ -3,6 +3,7 @@ import { AreaTool } from "./area";
 import { FreehandTool } from "./freehand";
 import { MoveTool } from "./move";
 import { DragShapeTool, FreeShapeTool, PolygonTool } from "./shapes";
+import { StampTool } from "./stamp";
 import type { Easel, Tool } from "./tool";
 
 interface ToolEntry {
@@ -25,6 +26,7 @@ export const TOOLS: Record<ToolName, ToolEntry> = {
   ellipse: { icon: "fa-solid fa-circle", key: "KeyO", create: (easel) => new DragShapeTool(easel, "ellipse") },
   polygon: { icon: "fa-solid fa-draw-polygon", key: "KeyP", create: (easel) => new PolygonTool(easel) },
   free: { icon: "fa-solid fa-lasso", key: "KeyF", create: (easel) => new FreeShapeTool(easel) },
+  stamp: { icon: "fa-solid fa-stamp", key: "KeyT", create: (easel) => new StampTool(easel) },
 };
 
 export const isToolName = (name: string | undefined): name is ToolName => !!name && name in TOOLS;

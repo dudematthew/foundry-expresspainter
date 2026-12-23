@@ -1,4 +1,5 @@
 import simplify from "simplify-js";
+import type { Clip } from "../core/clip";
 import { heldBy, resizeTo, type Frame, type Grip } from "../core/frame";
 import { inPolygon } from "../core/rect";
 import type { Point } from "../core/types";
@@ -182,14 +183,8 @@ export class AreaTool implements Tool {
     return true;
   }
 
-  copy(): boolean {
-    if (this.busy || !this.#area) return false;
-    this.easel.items.copyArea(this.#area);
-    return true;
-  }
-
-  cut(): boolean {
-    return this.copy() && this.remove();
+  clip(): Clip | null {
+    return this.busy || !this.#area ? null : this.easel.items.clipArea(this.#area);
   }
 
   take(ids: string[]): void {

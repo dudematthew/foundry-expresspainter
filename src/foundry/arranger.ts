@@ -35,6 +35,8 @@ export interface ArrangerHost {
   readonly zoom: number;
   /** The selected layer, or null after telling the GM why it can't be changed. */
   editable(): LayerMeta | null;
+  /** The same, but makes a layer if there is none yet. */
+  target(): LayerMeta | null;
   viewOf(layer: string): LayerView | undefined;
   /** A view for things being carried, which may start out beyond the edge of the map. */
   createFloat(): LayerView;
@@ -450,15 +452,14 @@ export class Arranger implements Items {
     if (items.some(({ id, op }) => plan.get(id) !== op)) this.#commit(layer, plan, `${well} ${layer} ${[...ids].join()}`);
   }
 
-  copy(ids: ReadonlySet<string>): void {
+  clip(ids: ReadonlySet<string>): Clip | null {
     const clip = makeClip(this.#ops(), ids, this.gridSize);
-    if (clip.ops.length) this.#clip = clip;
+    return clip.ops.length ? clip : null;
   }
 
-  cut(ids: ReadonlySet<string>): void {
-    if (!this.editable()) return;
-    this.copy(ids);
-    this.remove(ids);
+  /** What to paste. */
+  hold(clip: Clip): void {
+    this.#clip = clip;
   }
 
   /**
@@ -651,12 +652,15 @@ export class Arranger implements Items {
     store.commit(needed ? [...patches, setOp(layer, id, op)] : patches);
   }
 
-  copyArea({ ids, outline }: Area): void {
-    const clip = ids
-      ? makeClip(this.#ops(), ids, this.gridSize)
-      : { ops: carve(this.#ops(), prepareOp("", holeIn(outline, Number.MAX_SAFE_INTEGER))).pieces.map((op, t) => ({ ...op, t })), grid: this.gridSize };
-    if (clip.ops.length) this.#clip = { ...clip, outline };
-    else ui.notifications.info(t("Warn.NothingHere", { name: this.host.store?.doc.layers[view.selected ?? ""]?.name ?? "" }));
+  clipArea({ ids, outline }: Area): Clip | null {
+    if (ids) {
+      const clip = this.clip(ids);
+      return clip && { ...clip, outline };
+    }
+    const { pieces } = carve(this.#ops(), prepareOp("", holeIn(outline, Number.MAX_SAFE_INTEGER)));
+    if (pieces.length) return { ops: pieces.map((op, t) => ({ ...op, t })), grid: this.gridSize, outline };
+    ui.notifications.info(t("Warn.NothingHere", { name: this.host.store?.doc.layers[view.selected ?? ""]?.name ?? "" }));
+    return null;
   }
 
   areaAround(ids: Iterable<string> | null): Area | null {

@@ -2,7 +2,7 @@ import type { Look, Well } from "../core/recolor";
 import type { StackRow } from "../core/stack";
 import type { BrushKind, Paint } from "../core/types";
 
-export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free";
+export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "stamp";
 
 /** What the GM has set up. Remembered per browser. */
 export interface ToolOptions {
@@ -25,6 +25,9 @@ export interface ToolOptions {
   snap: boolean;
   /** Build walls along every shape as it is drawn. */
   walls: boolean;
+  /** The chosen stamp, and how large it is compared with the original. */
+  stamp: string | null;
+  stampSize: number;
   /** Image textures the GM has added to the palette. */
   images: string[];
 }
@@ -44,6 +47,8 @@ export const options: ToolOptions = $state({
   whole: false,
   snap: true,
   walls: false,
+  stamp: null,
+  stampSize: 1,
   images: [],
 });
 
@@ -62,6 +67,7 @@ export const view = $state({
   look: null as Look | null,
   /** Which paint of a shape the palette sets. */
   well: "fill" as Well,
+  stamps: [] as Array<{ id: string; name: string; thumb: string }>,
   /** Is the eyedropper waiting for a click? */
   sampling: false,
   canUndo: false,
@@ -77,7 +83,7 @@ export function stepSize(direction: number): void {
     const next = v * 1.12 ** direction;
     return Math.min(600, Math.max(1, Math.abs(next - v) < 1 ? v + Math.sign(direction) : Math.round(next)));
   };
-  if (view.tool === "move") return;
+  if (view.tool === "move" || view.tool === "stamp") return;
   if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);
   else options.lineWidth = step(options.lineWidth);
 }

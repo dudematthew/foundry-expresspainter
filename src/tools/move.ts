@@ -1,3 +1,4 @@
+import type { Clip } from "../core/clip";
 import { heldBy, resizeTo, type Frame, type Grip } from "../core/frame";
 import type { Well } from "../core/recolor";
 import type { Paint, Point, Rect } from "../core/types";
@@ -189,16 +190,8 @@ export class MoveTool implements Tool {
     return true;
   }
 
-  copy(): boolean {
-    if (this.busy || !this.selected) return false;
-    this.easel.items.copy(this.#ids);
-    return true;
-  }
-
-  cut(): boolean {
-    if (this.busy || !this.selected) return false;
-    this.easel.items.cut(this.#ids);
-    return true;
+  clip(): Clip | null {
+    return this.busy || !this.selected ? null : this.easel.items.clip(this.#ids);
   }
 
   take(ids: string[]): void {

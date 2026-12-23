@@ -2,6 +2,7 @@ import { TOOLS } from "../tools";
 import { options, rememberOptions, view, type ToolName, type ToolOptions } from "../ui/state.svelte";
 import { LAYER_NAME, MODULE_ID } from "./constants";
 import { PaintLayer } from "./paint-layer";
+import { stamps } from "./stamps";
 
 const key = (name: string) => `EXPRESS_PAINTER.${name}`;
 
@@ -16,10 +17,12 @@ export function registerSettings(): void {
     choices: { "0": key("Setting.Resolution.Auto"), "0.5": "0.5×", "1": "1×", "1.5": "1.5×", "2": "2×" },
     onChange: () => void canvas.draw(),
   });
+  stamps.register();
   game.settings.register(MODULE_ID, "toolOptions", { scope: "client", config: false, type: Object, default: {} });
 }
 
 export function restoreOptions(): void {
+  stamps.refresh();
   const save = (value: ToolOptions) => void game.settings.set(MODULE_ID, "toolOptions", value);
   rememberOptions(game.settings.get(MODULE_ID, "toolOptions") ?? {}, save);
 }

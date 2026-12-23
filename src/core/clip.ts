@@ -1,8 +1,9 @@
-import { copiesOf } from "./arrange";
+import { copiesOf, frameAround } from "./arrange";
 import { decodePoints, encodePoints } from "./codec";
 import { placementOf, put, round } from "./placement";
-import type { PreparedOp } from "./prepare";
-import type { Op, Point } from "./types";
+import { prepareOp, type PreparedOp } from "./prepare";
+import { boundsOf } from "./rect";
+import type { Op, Point, Rect } from "./types";
 
 /** A few things on their own, ready to be put anywhere: on another layer, or in a scene with another grid. */
 export interface Clip {
@@ -37,6 +38,12 @@ function scaled<T extends Op>(op: T, scale: number): T {
   const cuts = op.cuts?.map((cut) => scaled(cut, scale));
   return put({ ...op, pts, ...thickness, ...(cuts && { cuts }) }, { dx: dx * scale, dy: dy * scale, r });
 }
+
+/** How much room a clip takes, and where. */
+export const clipBox = ({ ops, outline }: Clip): Rect =>
+  boundsOf(outline ?? cornersOf(frameAround(ops.map((op, i) => prepareOp(String(i), op)))!));
+
+const cornersOf = ({ x, y, w, h }: Rect): Point[] => [{ x, y }, { x: x + w, y: y + h }];
 
 /** Would this be hidden exactly on top of something that is already there? */
 export function isOnTop(op: Op, ops: Iterable<Op>): boolean {
