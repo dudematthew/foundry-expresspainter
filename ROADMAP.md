@@ -45,6 +45,15 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 - [ ] Bucket fill
 - [ ] Text labels
 
+## 0.7: Drawing tablets
+
+Pen pressure already works for Ink, Pencil and Chalk. Nice to have on top:
+
+- [ ] Erase with the eraser end of the pen
+- [ ] A setting for light and firm hands
+- [ ] Optional pressure for Paint and the eraser, off by default
+- [ ] Pressure changes opacity
+
 ## Ideas, not planned yet
 
 - A per-layer switch to flatten automatically, if sessions show the same kind of layer being flattened every time
