@@ -15,7 +15,7 @@ export class Draft {
 
   constructor(
     readonly layer: string,
-    private readonly surface: Surface,
+    readonly surface: Surface,
     private readonly broadcast: (op: Op) => void,
   ) {}
 

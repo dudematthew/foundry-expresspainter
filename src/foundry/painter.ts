@@ -1,8 +1,9 @@
 import { encodePoints } from "../core/codec";
 import { PaintBox, scratchContext } from "../core/materials";
-import { applyPatches, dropLayer, dropOps, setField, setLayer, setOp } from "../core/patch";
-import { paintsOf, prepareOp } from "../core/prepare";
+import { applyPatches, DELETE, dropLayer, dropOps, setField, setLayer, setOp, type Patch } from "../core/patch";
+import { isErase, paintsOf, prepareOp } from "../core/prepare";
 import { pad } from "../core/rect";
+import { tidy } from "../core/tidy";
 import type { Well } from "../core/recolor";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
@@ -440,8 +441,28 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     draft.stop();
     cancelLive();
     const op = { ...draftOp, t: store.clock(draft.layer)(), pts: encodePoints(points) } as Op;
+    if (draftOp.k === "stroke" && draftOp.erase) return this.#commitErasing(draft, store, op);
     const segments = walls ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
     store.commit([setOp(draft.layer, draft.id, op)], segments.length ? [wallData(segments)] : []);
+  }
+
+  /** Save an eraser stroke, or rather what is left to save once everything it erased completely is gone. */
+  #commitErasing({ layer, id, surface }: Draft, store: PaintStore, op: Op): void {
+    const tidied = tidy(surface.ops, prepareOp(id, op));
+    const { needed } = tidied;
+    // Rubbing on empty paper isn't worth an undo step, even if some old stroke could go on that occasion.
+    const { ops } = store.doc;
+    const gone = needed || tidied.gone.some((other) => !isErase(ops[layer]![other]!)) ? tidied.gone : [];
+    const patches = gone.map((other): Patch => ({ path: ["ops", layer, other], value: DELETE }));
+    if (needed) patches.push(setOp(layer, id, op));
+    // The picture of the stroke goes when the stroke is saved. If it isn't, that has to be done here, and for
+    // the players a moment later, or they would see the erased things again until the change arrives.
+    else {
+      surface.setLive(id, null);
+      const scene = store.scene.id!;
+      window.setTimeout(() => sendLive({ scene, layer, id, op: null }), 500);
+    }
+    if (patches.length) store.commit(patches);
   }
 
   discard(): void {

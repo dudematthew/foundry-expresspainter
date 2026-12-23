@@ -19,8 +19,14 @@ export const MATERIALS: readonly Material[] = [
   { id: "snow", squares: 5 },
 ];
 
+/** Turns paints into canvas fill styles. */
+export interface Palette {
+  /** The fill for a paint, or null while its image is still loading. */
+  style(paint: Paint, brush?: BrushKind): string | CanvasPattern | null;
+}
+
 /** Loads images and turns paints into canvas fill styles, with caching. */
-export class PaintBox {
+export class PaintBox implements Palette {
   /** Called when an image finishes loading, so whatever uses it can be redrawn. */
   onLoad: (paint: Paint) => void = () => {};
   #images = new Map<string, HTMLImageElement>();
@@ -117,9 +123,13 @@ function paperGrain(size: number, cells: number): Float32Array {
   return out;
 }
 
-export function scratchContext(width: number, height: number): CanvasRenderingContext2D {
+export function scratchContext(
+  width: number,
+  height: number,
+  settings?: CanvasRenderingContext2DSettings,
+): CanvasRenderingContext2D {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  return canvas.getContext("2d")!;
+  return canvas.getContext("2d", settings)!;
 }

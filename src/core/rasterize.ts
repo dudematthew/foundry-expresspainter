@@ -1,4 +1,4 @@
-import { scratchContext, type PaintBox } from "./materials";
+import { scratchContext, type Palette } from "./materials";
 import { isErase, type PreparedOp } from "./prepare";
 import { boundsOf, overlap, pad } from "./rect";
 import type { Rect } from "./types";
@@ -44,7 +44,7 @@ function layOver(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2
  * Draw one op. The context's transform must map scene pixels to canvas pixels.
  * Each op is drawn in one go, so a half-transparent stroke that crosses itself doesn't get darker.
  */
-export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box: PaintBox): void {
+export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box: Palette): void {
   const { op, cuts, bounds, dx, dy, r } = prepared;
   if (cuts.length) {
     // Its eraser marks must not touch anything else, so it is put together on its own first.

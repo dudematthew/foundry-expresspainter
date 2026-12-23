@@ -8,6 +8,7 @@
 - Copy, cut and paste with Ctrl+C, X and V, also to other layers and scenes. Ctrl+Shift+V pastes in the same place
 - Change the color, texture, fill or outline of what you have selected
 - Eyedropper: Alt+click with the brush, or press I and click. It takes colors from the map image too
+- What you erase completely is really removed, which keeps scenes small and frees memory. Undo still brings it back
 - The panel scrolls on small screens instead of being cut off
 - Give layers a color, in the same place where you rename them
 - Moving a large number of things with eraser marks on them is about twice as fast

@@ -11,9 +11,9 @@ What is planned, in order. Plans change with what turns out to slow GMs down in 
 - [x] Layer colors, set where you rename a layer
 - [x] Eyedropper
 - [x] Change the color or texture of something already drawn
-- [ ] Clean up after the eraser: drop strokes that are completely erased, and eraser strokes with nothing left to erase
+- [x] Clean up after the eraser: drop strokes that are completely erased, and eraser strokes with nothing left to erase
 - [ ] Flatten layer: turn a layer's strokes into one image, to keep scenes small. With a quiet hint when a layer gets heavy
-- [ ] Use less memory: keep only the layer being edited in full, and free areas that were erased completely
+- [ ] Use less memory: keep only the layer being edited in full, and free parts of a large floor that were erased
 
 Copying works with *clips*: a group of items with their positions, eraser marks and grid size. Stamps build on the same thing, so rotating and resizing come first, then clips.
 
@@ -57,7 +57,7 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 ## Known limits
 
 - **Browsers:** tested in Chrome only. Firefox, Safari and touch screens are unknown, and soft edges may be missing in older versions of Safari.
-- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing, but an area that was painted and then erased still counts. The memory item in 0.3 is meant to reduce this.
+- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing, but an erased part of a large floor still counts until the whole floor is gone. The memory item in 0.3 is meant to reduce this.
 - **Scene size:** strokes are saved in the scene, about half a megabyte per 2,000, and Foundry loads every scene when the world starts. *Flatten layer* is meant to solve this.
 - **Secrecy:** GM-only layers aren't drawn for players, but their data reaches the players' browsers. Fixing that means storing them somewhere else.
 - **Undo** is forgotten when the page is reloaded.

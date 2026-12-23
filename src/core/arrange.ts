@@ -79,7 +79,7 @@ export function encircled(ops: readonly PreparedOp[], loop: readonly Point[]): P
 }
 
 /** Points at even distances along the line of something, whatever its own points are. */
-function alongEdge(op: PreparedOp, count: number): Point[] {
+export function alongEdge(op: PreparedOp, count: number): Point[] {
   const parts = segments(op).map(([a, b]) => ({ a, b, length: Math.hypot(b.x - a.x, b.y - a.y) }));
   const total = parts.reduce((sum, { length }) => sum + length, 0);
   if (!total) return [op.spine[0]!];
@@ -96,9 +96,15 @@ function alongEdge(op: PreparedOp, count: number): Point[] {
 }
 
 /** Does an eraser stroke take anything off this op? */
-export function erases(eraser: PreparedOp, target: PreparedOp): boolean {
+export const erases = (eraser: PreparedOp, target: PreparedOp): boolean =>
+  comesNear(eraser, target, halfWidth(eraser) + halfWidth(target));
+
+/** Could it, at the widest that either of them can get? Rather yes than no. */
+export const mayErase = (eraser: PreparedOp, target: PreparedOp): boolean =>
+  comesNear(eraser, target, eraser.reach + target.reach);
+
+function comesNear(eraser: PreparedOp, target: PreparedOp, distance: number): boolean {
   if (!intersects(eraser.bounds, target.bounds)) return false;
-  const distance = halfWidth(eraser) + halfWidth(target);
   const zone = pad(boundsOf(target.spine), distance);
   // Most of a long stroke is usually nowhere near.
   const near = segments(eraser).filter(([a, b]) => segmentHits(a, b, zone));
