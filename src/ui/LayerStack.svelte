@@ -201,13 +201,18 @@
     background: var(--color-warm-2);
     color: var(--color-light-1);
   }
-  .labelled {
-    background: color-mix(in srgb, var(--label) 22%, transparent);
-    box-shadow: inset 4px 0 var(--label);
+  .paint.labelled {
     padding-left: 6px;
+    background: color-mix(in srgb, var(--label) 28%, transparent);
+    box-shadow: inset 4px 0 var(--label);
   }
-  .labelled:hover {
-    background: color-mix(in srgb, var(--label) 34%, transparent);
+  .paint.labelled:hover {
+    background: color-mix(in srgb, var(--label) 42%, transparent);
+  }
+  /* Its own color, dark enough for white text, and a frame so that the selected layer stands out from the others. */
+  .paint.labelled.selected {
+    background: color-mix(in srgb, var(--label) 72%, #000);
+    box-shadow: inset 4px 0 var(--label), inset 0 0 0 1px var(--color-light-1);
   }
   .edit {
     flex: 1;
