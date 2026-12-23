@@ -18,8 +18,10 @@ export interface ToolOptions {
   opacity: number;
   soft: number;
   smooth: number;
-  /** How the Move tool selects several things. */
+  /** How the Select tool draws a selection. */
   select: "box" | "lasso";
+  /** Select whole strokes and shapes instead of the paint in an area. */
+  whole: boolean;
   snap: boolean;
   /** Build walls along every shape as it is drawn. */
   walls: boolean;
@@ -39,6 +41,7 @@ export const options: ToolOptions = $state({
   soft: 0,
   smooth: 0.5,
   select: "box",
+  whole: false,
   snap: true,
   walls: false,
   images: [],
@@ -49,8 +52,10 @@ export const view = $state({
   tool: "brush" as ToolName,
   stack: [] as StackRow[],
   selected: null as string | null,
-  /** How many things the Move tool has selected. */
+  /** How many things are selected, if it is whole strokes. */
   picked: 0,
+  /** Is a part of the picture selected? */
+  area: false,
   /** What they are painted with, if anything is selected. */
   look: null as Look | null,
   /** Which paint of a shape the palette sets. */

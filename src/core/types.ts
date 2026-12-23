@@ -33,8 +33,10 @@ interface BaseOp {
   dx?: number;
   dy?: number;
   r?: number;
-  /** Eraser marks it took along when it was moved, as seen from where it was drawn. */
-  cuts?: StrokeOp[];
+  /** What was cut off it before it was moved, as seen from where it was drawn: eraser marks and selected areas. */
+  cuts?: Op[];
+  /** Takes paint away instead of adding it. */
+  erase?: boolean;
 }
 
 export interface StrokeOp extends BaseOp {
@@ -44,7 +46,6 @@ export interface StrokeOp extends BaseOp {
   size: number;
   /** Hand stabilisation 0..1. */
   smooth: number;
-  erase?: boolean;
 }
 
 export interface ShapeOp extends BaseOp {
@@ -54,6 +55,8 @@ export interface ShapeOp extends BaseOp {
   fill?: Paint;
   line?: Paint;
   width: number;
+  /** As a cut: keep what is inside and take away the rest. */
+  outside?: boolean;
 }
 
 /** One thing the GM did. A layer is an ordered list of these. An op is replaced as a whole, never modified. */

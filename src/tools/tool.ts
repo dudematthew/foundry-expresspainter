@@ -20,12 +20,27 @@ export interface Easel {
   discard(): void;
   /** @param halves  Also snap to the middle of squares and their sides, as Foundry does with tiles. */
   snap(point: Point, halves?: boolean): Point;
+  /** The same point, or a corner of the grid if one is close by on screen and snapping is on. */
+  magnet(point: Point): Point;
   /** Show the size of something in grid units next to the pointer, or how far it is turned. */
   measure(size: { width: number; height?: number } | { angle: number } | null, at?: Point): void;
   readonly items: Items;
 }
 
 type Ids = ReadonlySet<string>;
+
+/** A selected part of the picture. */
+export interface Area {
+  outline: Point[];
+  /** How far it was turned since it was selected. */
+  angle: number;
+  /** The paint in it, once that was taken off the layer. Until then, it is whatever is there. */
+  ids: Ids | null;
+  /** One of the things in it, as it is while the outline is here. That tells if an undo has moved them. */
+  sample?: Op | undefined;
+  /** What it was before it was moved. */
+  before?: Area | undefined;
+}
 
 /** Single things on the selected layer, for tools that rearrange what is already there. */
 export interface Items {
@@ -51,7 +66,7 @@ export interface Items {
   corner(ids: Ids): Point | null;
   outline(ids: Ids, area?: Rect | Point[]): void;
   /** Show what a click here would do. */
-  hover(item: { layer: string; id: string } | null, grip?: { grip: Grip; angle: number }): void;
+  hover(item: { layer: string; id: string } | null, grip?: { grip: Grip; angle: number }, inside?: boolean): void;
   /** Take things off the layer to carry them around. */
   lift(ids: Ids, how?: { copy?: boolean; whole?: boolean }): boolean;
   /** Show them this far from where they were. Returns how far they really went. */
@@ -62,7 +77,8 @@ export interface Items {
   drop(): string[];
   /** Put them back. */
   release(): void;
-  nudge(ids: Ids, by: Point): void;
+  /** Returns how far they really went. */
+  nudge(ids: Ids, by: Point): Point;
   turnBy(ids: Ids, angle: number): void;
   duplicate(ids: Ids, by: Point): string[];
   remove(ids: Ids): void;
@@ -70,6 +86,29 @@ export interface Items {
   recolor(ids: Ids, well: Well, paint: Paint | null): void;
   copy(ids: Ids): void;
   cut(ids: Ids): void;
+
+  /* Parts of the picture, which don't care what is a thing and what isn't. */
+
+  /** Show a selected area, or the outline of one that is being drawn. */
+  mark(area: Area | null, drawing?: Point[]): void;
+  frameOf(area: Area): Frame;
+  gripOf(area: Area, point: Point): Grip | null;
+  /** If the selected layer has no paint in an area, switch to the topmost one that does. */
+  find(outline: Point[]): void;
+  /** Can the selected layer be changed? Keeps quiet if not. */
+  reachable(): boolean;
+  /** Is the paint in an area still where its outline is? */
+  holdsStill(area: Area): boolean;
+  /** Take the paint in an area off the layer. After this, carry, turn and resize work as with things. */
+  liftArea(area: Area, copy: boolean): boolean;
+  /** Put it down as it is shown now. */
+  dropArea(): Area | null;
+  nudgeArea(area: Area, by: Point): Area;
+  turnArea(area: Area, angle: number): Area;
+  removeArea(area: Area): void;
+  copyArea(area: Area): void;
+  /** An area around these things, or around everything on the layer. */
+  areaAround(ids: Iterable<string> | null): Area | null;
 }
 
 export interface ToolEvent {

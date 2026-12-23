@@ -52,17 +52,17 @@
     <div class="segments" role="radiogroup" aria-label={t("Move.How")}>
       {#each SELECTS as [kind, icon] (kind)}
         <button type="button" role="radio" aria-checked={options.select === kind} class={{ on: options.select === kind }}
-          data-tooltip={t(`Move.${kind}Hint`)} onclick={() => (options.select = kind)}>
+          data-tooltip={t(`Move.${kind}Hint${options.whole ? "Whole" : ""}`)} onclick={() => (options.select = kind)}>
           <i class="fa-solid {icon}" inert></i><span>{t(`Move.${kind}`)}</span>
         </button>
       {/each}
     </div>
     <div class="picked">
-      <span>{view.picked ? t("Move.Selected", { count: String(view.picked) }) : t("Move.None")}</span>
-      <button type="button" disabled={!view.picked} aria-label={t("Move.duplicate")} data-tooltip={t("Move.duplicate")} onclick={() => painter.duplicate()}>
+      <span>{view.area ? t("Move.Area") : view.picked ? t("Move.Selected", { count: String(view.picked) }) : t("Move.None")}</span>
+      <button type="button" disabled={!view.picked && !view.area} aria-label={t("Move.duplicate")} data-tooltip={t("Move.duplicate")} onclick={() => painter.duplicate()}>
         <i class="fa-solid fa-clone" inert></i>
       </button>
-      <button type="button" disabled={!view.picked} aria-label={t("Move.remove")} data-tooltip={t("Move.remove")} onclick={() => painter.remove()}>
+      <button type="button" disabled={!view.picked && !view.area} aria-label={t("Move.remove")} data-tooltip={t("Move.remove")} onclick={() => painter.remove()}>
         <i class="fa-solid fa-trash" inert></i>
       </button>
     </div>
@@ -120,13 +120,17 @@
       {#if view.tool !== "free"}
         <label data-tooltip={t("Option.snapHint")}><input type="checkbox" bind:checked={options.snap} />{t("Option.snap")}</label>
       {/if}
-      {#if view.tool !== "move"}
+      {#if view.tool === "move"}
+        <label data-tooltip={t("Option.wholeHint")}>
+          <input type="checkbox" bind:checked={() => options.whole, (whole) => painter.setWhole(whole)} />{t("Option.whole")}
+        </label>
+      {:else}
         <label data-tooltip={t("Option.wallsHint")}><input type="checkbox" bind:checked={options.walls} />{t("Option.walls")}</label>
       {/if}
     </div>
   {/if}
   {#if !look || view.tool !== "move"}
-    <p class="tip">{t(`Tip.${view.tool}`)}</p>
+    <p class="tip">{t(`Tip.${view.tool === "move" && options.whole ? "whole" : view.tool}`)}</p>
   {/if}
 </section>
 

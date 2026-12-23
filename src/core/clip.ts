@@ -2,7 +2,7 @@ import { copiesOf } from "./arrange";
 import { decodePoints, encodePoints } from "./codec";
 import { placementOf, put, round } from "./placement";
 import type { PreparedOp } from "./prepare";
-import type { Op } from "./types";
+import type { Op, Point } from "./types";
 
 /** A few things on their own, ready to be put anywhere: on another layer, or in a scene with another grid. */
 export interface Clip {
@@ -10,6 +10,8 @@ export interface Clip {
   ops: Op[];
   /** The size of a grid square where it comes from. */
   grid: number;
+  /** The selection it was copied with, if that was a part of the picture. */
+  outline?: Point[];
 }
 
 export function makeClip(ops: readonly PreparedOp[], ids: ReadonlySet<string>, grid: number): Clip {
@@ -21,9 +23,11 @@ export function makeClip(ops: readonly PreparedOp[], ids: ReadonlySet<string>, g
  * The things in a clip, as large in squares as they were where they come from. Everything grows with the grid,
  * outlines too, just as the built-in textures do. So this isn't the same as resizing them.
  */
-export function fitClip({ ops, grid }: Clip, toGrid: number): Op[] {
-  const scale = toGrid / grid;
-  return scale === 1 ? ops : ops.map((op) => scaled(op, scale));
+export function fitClip(clip: Clip, toGrid: number): Clip {
+  const scale = toGrid / clip.grid;
+  if (scale === 1) return clip;
+  const outline = clip.outline?.map(({ x, y }) => ({ x: x * scale, y: y * scale }));
+  return { ops: clip.ops.map((op) => scaled(op, scale)), grid: toGrid, ...(outline && { outline }) };
 }
 
 function scaled<T extends Op>(op: T, scale: number): T {

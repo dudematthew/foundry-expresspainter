@@ -8,7 +8,7 @@ import type { Well } from "../core/recolor";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
 import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
-import { isToolName, TOOLS } from "../tools";
+import { createStrokeTool, isToolName, TOOLS } from "../tools";
 import type { Easel, OpDraft, Tool } from "../tools/tool";
 import { PainterPanel } from "../ui/panel";
 import { isFreehand, options, sizeKey, stepSize, view } from "../ui/state.svelte";
@@ -26,6 +26,9 @@ const PIPETTE = `url("data:image/svg+xml,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="#fff" stroke="#000" stroke-width="1.5" stroke-linejoin="round"><path d="M2 22l1-5L13 7l4 4L7 21z"/><path d="M11 6l7 7 2-2-2.500-2.500L21 5a2.100 2.100 0 0 0-3-3l-3.500 3.500L13 4z"/></svg>',
 )}") 2 22, crosshair`;
 
+/** How close to the grid something has to get to click into place, in screen pixels. */
+const MAGNET = 8;
+
 /** Another GM's stroke disappears if nothing is heard of it for this long. */
 const LIVE_TIMEOUT = 5000;
 
@@ -39,6 +42,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly #tools = Object.fromEntries(
     Object.entries(TOOLS).map(([name, entry]) => [name, entry.create(this)]),
   ) as unknown as Record<string, Tool>;
+  readonly #strokes = createStrokeTool(this);
   #panel: PainterPanel | null = null;
   #store: PaintStore | null = null;
   #draft: Draft | null = null;
@@ -112,7 +116,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   get #tool(): Tool | undefined {
-    return this.#tools[view.tool];
+    return view.tool === "move" && options.whole ? this.#strokes : this.#tools[view.tool];
   }
 
   #closing = false;
@@ -139,7 +143,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       if (!this.#mayShow(meta)) continue;
       let layerView = this.#views.get(id);
       if (!layerView) this.#views.set(id, (layerView = this.#createView()));
-      layerView.sync(meta, doc.ops[id] ?? {}, foreground, this.items.absent(id));
+      layerView.sync(meta, this.items.shown(id, doc.ops[id] ?? {}), foreground);
     }
     if (!game.user.isGM) return;
     const stack = buildStack(doc.layers);
@@ -228,12 +232,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     return this.#tool?.cut?.() ?? false;
   }
 
-  /** Paste at the pointer, or in the place it was copied from. Works with any tool, and ends with the Move tool. */
+  /** Paste at the pointer, or in the place it was copied from. Works with any tool, and ends with what was pasted selected. */
   paste(inPlace: boolean): boolean {
     if (this.busy || !this.items.canPaste) return false;
     if (!view.selected) this.#addLayer(false);
-    const snap = (point: Point) => (options.snap ? this.snap(point, true) : point);
-    const ids = this.items.paste(inPlace ? null : (this.#pointerAt ?? this.#middleOfScreen), snap);
+    const ids = this.items.paste(inPlace ? null : (this.#pointerAt ?? this.#middleOfScreen));
     if (ids) void this.#hold(ids);
     return true;
   }
@@ -246,6 +249,12 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   get #middleOfScreen(): Point {
     const { x, y } = canvas.canvasCoordinatesFromClient({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
     return { x: x - this.#origin.x, y: y - this.#origin.y };
+  }
+
+  /** Switch between selecting paint and selecting whole strokes. */
+  setWhole(whole: boolean): void {
+    this.cancel();
+    options.whole = whole;
   }
 
   selectAll(): boolean {
@@ -300,7 +309,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   cancel(): void {
-    Object.values(this.#tools).forEach((tool) => tool.cancel());
+    for (const tool of [...Object.values(this.#tools), this.#strokes]) tool.cancel();
   }
 
   /** Stop what is being drawn, but keep a selection. */
@@ -483,6 +492,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       { mode: halves ? VERTEX | CENTER | CORNER | SIDE_MIDPOINT : VERTEX, resolution: 1 },
     );
     return { x: x - origin.x, y: y - origin.y };
+  }
+
+  magnet(point: Point): Point {
+    if (!options.snap) return point;
+    const near = this.snap(point);
+    const pick = (free: number, snapped: number) => (Math.abs(snapped - free) * this.zoom <= MAGNET ? snapped : free);
+    return { x: pick(point.x, near.x), y: pick(point.y, near.y) };
   }
 
   measure(size: { width: number; height?: number } | { angle: number } | null, at?: Point): void {

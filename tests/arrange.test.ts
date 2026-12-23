@@ -165,7 +165,7 @@ describe("resizing", () => {
     const cut = prepareOp("cut", op.cuts![0]!);
     near(cut.spine[0]!, 300, 100);
     near(cut.spine[1]!, 500, 100);
-    expect(op.cuts![0]!.size).toBe(20);
+    expect((op.cuts![0] as StrokeOp).size).toBe(20);
   });
 });
 

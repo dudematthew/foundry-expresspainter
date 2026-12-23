@@ -2,7 +2,7 @@
   "EXPRESS_PAINTER": {
     "Title": "Express Painter",
     "Tool": {
-      "move": "Move",
+      "move": "Select and move",
       "brush": "Brush",
       "eraser": "Eraser",
       "line": "Line",
@@ -12,7 +12,8 @@
       "free": "Freeform Area"
     },
     "Tip": {
-      "move": "Drag to move, or use the handles to resize and turn. Shift+wheel turns too. Shift+click or Shift+drag selects several, Alt+drag copies, Ctrl+drag moves the whole layer. Ctrl+C, X and V work across layers and scenes.",
+      "move": "Drag around any part of the picture, then drag it somewhere else. Alt+drag copies it, Delete erases it, and the handles resize and turn. Ctrl+drag moves the whole layer.",
+      "whole": "Click a stroke or shape to move it or change its color. Shift+click or Shift+drag selects several, Alt+drag copies, Ctrl+drag moves the whole layer.",
       "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke. Alt+click takes a color from the map.",
       "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
       "line": "Alt locks the angle. Shift ignores the grid.",
@@ -33,13 +34,16 @@
       "chalkHint": "Rough, dusty line"
     },
     "Move": {
-      "How": "Select several with",
+      "How": "Select with",
       "box": "Box",
-      "boxHint": "Takes what is completely inside. V switches to the lasso",
+      "boxHint": "Drag a box around what you want. V switches to the lasso",
+      "boxHintWhole": "Takes strokes that are completely inside. V switches to the lasso",
       "lasso": "Lasso",
-      "lassoHint": "Takes what is mostly inside. V switches to the box",
+      "lassoHint": "Draw a line around what you want. V switches to the box",
+      "lassoHintWhole": "Takes strokes that are mostly inside. V switches to the box",
       "None": "Nothing selected",
       "Selected": "{count} selected",
+      "Area": "Area selected",
       "duplicate": "Duplicate",
       "remove": "Delete"
     },
@@ -70,6 +74,8 @@
       "smooth": "Smoothing",
       "snap": "Snap to grid",
       "snapHint": "Hold Shift to ignore the grid for a moment",
+      "whole": "Whole strokes",
+      "wholeHint": "Select strokes and shapes as you drew them, instead of cutting out a part of the picture. Needed for changing their color (Shift+V)",
       "walls": "Build walls",
       "wallsHint": "Add walls along every shape you draw"
     },
@@ -120,6 +126,7 @@
       "finish": "Close the polygon",
       "cancel": "Cancel the current stroke or selection",
       "duplicate": "Duplicate the selection",
+      "whole": "Select paint or whole strokes",
       "sample": "Eyedropper",
       "pasteInPlace": "Paste in the same place",
       "nudgeLeft": "Move the selection left",
@@ -138,6 +145,7 @@
     "Warn": {
       "Locked": "“{name}” is locked. Unlock it or select another layer.",
       "Hidden": "“{name}” is hidden. Show it or select another layer.",
+      "NothingHere": "“{name}” has no paint here.",
       "NoPaint": "There is nothing to take a color from here.",
       "Empty": "There is nothing on this layer yet."
     },

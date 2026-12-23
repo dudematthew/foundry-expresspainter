@@ -33,14 +33,15 @@ export function boundsOf(points: readonly Point[]): Rect {
   return points.length ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : { x: 0, y: 0, w: 0, h: 0 };
 }
 
+/** By the same rule as the canvas: an outline that crosses itself still has paint wherever it goes around. */
 export function inPolygon(p: Point, polygon: readonly Point[]): boolean {
-  let inside = false;
+  let turns = 0;
   for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
     const a = polygon[i]!;
     const b = polygon[j]!;
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) turns += a.y > b.y ? 1 : -1;
   }
-  return inside;
+  return turns !== 0;
 }
 
 /** Does the segment a-b pass through the rectangle? (Liang-Barsky clipping) */

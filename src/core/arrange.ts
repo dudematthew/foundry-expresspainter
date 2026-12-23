@@ -3,9 +3,9 @@ import { scratchContext } from "./materials";
 import {
   apply, placementOf, put, rotation, round, seenFrom, stretching, toLocal, toWorld, within, type Placement,
 } from "./placement";
-import { isErase, prepareOp, type PreparedOp } from "./prepare";
+import { halfWidth, isErase, isFrame, prepareOp, type PreparedOp } from "./prepare";
 import { boundsOf, inPolygon, intersects, pad, segmentHits, union } from "./rect";
-import type { Op, Paint, Point, Rect, StrokeOp } from "./types";
+import type { Op, Paint, Point, Rect } from "./types";
 
 /** Finding, moving, turning, resizing and copying single things on a layer. */
 
@@ -16,7 +16,7 @@ export function covers(prepared: PreparedOp, point: Point, reach: number): boole
   const { op, bounds, cuts, render, lineWidth } = prepared;
   if (!contains(pad(bounds, reach), point)) return false;
   const p = toLocal(point, prepared);
-  if (cuts.some((cut) => covers(cut, p, 0))) return false;
+  if (cuts.some((cut) => takes(cut, p))) return false;
   const path = prepared.path();
   const ctx = (probe ??= scratchContext(1, 1));
   ctx.lineCap = ctx.lineJoin = "round";
@@ -26,6 +26,17 @@ export function covers(prepared: PreparedOp, point: Point, reach: number): boole
   };
   if (op.k === "stroke") return render === "stroke" ? near(lineWidth) : ctx.isPointInPath(path, p.x, p.y) || near(0);
   return (!!op.fill && (ctx.isPointInPath(path, p.x, p.y) || near(0))) || (!!op.line && near(lineWidth));
+}
+
+/** Does a cut take the paint away at this point? */
+const takes = (cut: PreparedOp, p: Point): boolean =>
+  cut.op.k === "shape" ? inPolygon(p, cut.spine) !== isFrame(cut) : covers(cut, p, 0);
+
+/** Has something been cut off at this point of it? */
+export function isCut(item: PreparedOp, point: Point): boolean {
+  if (!item.cuts.length) return false;
+  const p = toLocal(point, item);
+  return item.cuts.some((cut) => takes(cut, p));
 }
 
 /** The paint you see at a point of something, which is its outline where that covers the inside. */
@@ -47,12 +58,8 @@ export function topmostAt(ops: readonly PreparedOp[], point: Point, reach: numbe
   return null;
 }
 
-/** How far something visibly reaches from its line. */
-export const halfWidth = ({ op, blur }: PreparedOp): number =>
-  (op.k === "stroke" ? op.size / 2 : op.line ? op.width / 2 : 0) + blur;
-
 /** The rectangle around what you can see of something. */
-export const frameOf = (prepared: PreparedOp): Rect => pad(boundsOf(prepared.spine), halfWidth(prepared));
+export const frameOf = (prepared: PreparedOp): Rect => pad(boundsOf(prepared.extent), halfWidth(prepared));
 
 export const frameAround = (ops: readonly PreparedOp[]): Rect | null =>
   ops.length ? ops.map(frameOf).reduce(union) : null;
@@ -72,8 +79,9 @@ export const enclosed = (ops: readonly PreparedOp[], area: Rect): PreparedOp[] =
 export function encircled(ops: readonly PreparedOp[], loop: readonly Point[]): PreparedOp[] {
   const area = boundsOf(loop);
   return ops.filter((op) => {
-    if (isErase(op.op) || !intersects(pad(boundsOf(op.spine), 1), area)) return false;
-    const points = alongEdge(op, 32);
+    if (isErase(op.op) || !intersects(pad(boundsOf(op.extent), 1), area)) return false;
+    const along = alongEdge(op, 32).filter((p) => !isCut(op, p));
+    const points = along.length ? along : op.extent;
     return points.filter((p) => contains(area, p) && inPolygon(p, loop)).length > points.length * 0.6;
   });
 }
@@ -105,6 +113,7 @@ export const mayErase = (eraser: PreparedOp, target: PreparedOp): boolean =>
 
 function comesNear(eraser: PreparedOp, target: PreparedOp, distance: number): boolean {
   if (!intersects(eraser.bounds, target.bounds)) return false;
+  if (eraser.op.k === "shape" && target.spine.some((p) => inPolygon(p, eraser.spine))) return true;
   const zone = pad(boundsOf(target.spine), distance);
   // Most of a long stroke is usually nowhere near.
   const near = segments(eraser).filter(([a, b]) => segmentHits(a, b, zone));
@@ -209,16 +218,15 @@ export function keepInReach(frame: Rect, limits: Rect, margin: number, by: Point
 }
 
 /** The chosen things with the eraser marks on them turned into cuts, and the eraser strokes that came later. */
-function pickUp(ops: readonly PreparedOp[], ids: ReadonlySet<string>) {
-  return ops.flatMap((item, index) => {
-    if (!ids.has(item.id) || isErase(item.op)) return [];
-    const later = ops.slice(index + 1).filter((o) => isErase(o.op));
-    const marks = later
-      .filter((eraser) => erases(eraser, item))
-      .map((eraser) => put(eraser.op as StrokeOp, seenFrom(item, eraser)));
-    const op: Op = marks.length ? { ...item.op, cuts: [...(item.op.cuts ?? []), ...marks] } : item.op;
-    return [{ item, op, later }];
-  });
+const pickUp = (ops: readonly PreparedOp[], ids: ReadonlySet<string>) =>
+  ops.flatMap((item, index) => (ids.has(item.id) && !isErase(item.op) ? [{ item, ...withMarks(ops, index) }] : []));
+
+/** One thing with the eraser marks on it turned into cuts. */
+export function withMarks(ops: readonly PreparedOp[], index: number): { op: Op; later: PreparedOp[] } {
+  const item = ops[index]!;
+  const later = ops.slice(index + 1).filter((o) => isErase(o.op));
+  const marks = later.filter((eraser) => erases(eraser, item)).map((eraser) => put(eraser.op, seenFrom(item, eraser)));
+  return { op: marks.length ? { ...item.op, cuts: [...(item.op.cuts ?? []), ...marks] } : item.op, later };
 }
 
 export const contains = (r: Rect, p: Point): boolean =>

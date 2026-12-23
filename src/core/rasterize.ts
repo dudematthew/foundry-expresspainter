@@ -1,5 +1,5 @@
 import { scratchContext, type Palette } from "./materials";
-import { isErase, type PreparedOp } from "./prepare";
+import { isErase, isFrame, type PreparedOp } from "./prepare";
 import { boundsOf, overlap, pad } from "./rect";
 import type { Rect } from "./types";
 
@@ -47,7 +47,7 @@ function layOver(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2
 export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box: Palette): void {
   const { op, cuts, bounds, dx, dy, r } = prepared;
   if (cuts.length) {
-    // Its eraser marks must not touch anything else, so it is put together on its own first.
+    // What is cut off it must not touch anything else, so it is put together on its own first.
     const transform = ctx.getTransform();
     const pixels = pixelsOf(ctx, transform, bounds);
     if (!pixels) return;
@@ -67,7 +67,7 @@ export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box:
   ctx.lineCap = "round";
   ctx.globalAlpha = op.a;
   if (isErase(op)) {
-    ctx.globalCompositeOperation = "destination-out";
+    ctx.globalCompositeOperation = isFrame(prepared) ? "destination-in" : "destination-out";
     paint(ctx, prepared, "#000", prepared.render, pixels);
   } else if (op.k === "stroke") {
     paint(ctx, prepared, box.style(op.paint, op.brush), prepared.render, pixels);

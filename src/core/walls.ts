@@ -1,5 +1,6 @@
 import { contours } from "d3-contour";
 import simplify from "simplify-js";
+import { isCut } from "./arrange";
 import { isErase, type PreparedOp } from "./prepare";
 import type { Point, Rect } from "./types";
 
@@ -43,7 +44,8 @@ export class PaintMask implements PaintProbe {
 export function wallsAlongLines(ops: readonly PreparedOp[], mask: PaintProbe, tolerance: number): Segment[] {
   const walls: Segment[] = [];
   const step = 1 / mask.scale;
-  for (const { op, spine, closed } of ops) {
+  for (const item of ops) {
+    const { op, spine, closed } = item;
     if (isErase(op) || spine.length < 2) continue;
     const line = simplify(closed ? [...spine, spine[0]!] : spine, tolerance, true);
     for (let i = 1; i < line.length; i++) {
@@ -54,7 +56,7 @@ export function wallsAlongLines(ops: readonly PreparedOp[], mask: PaintProbe, to
       let from = -1;
       for (let s = 0; s <= steps + 1; s++) {
         // An unfilled shape's edge, or a line at the mask's rim, can miss by a pixel. Look around a little.
-        const painted = s <= steps && nearPaint(mask, at(s), step);
+        const painted = s <= steps && !isCut(item, at(s)) && nearPaint(mask, at(s), step);
         if (painted && from < 0) from = s;
         if (!painted && from >= 0) {
           push(walls, at(from), at(s - 1), step * 1.5);

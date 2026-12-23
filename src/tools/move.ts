@@ -4,20 +4,20 @@ import type { Paint, Point, Rect } from "../core/types";
 import type { Easel, Tool, ToolEvent } from "./tool";
 
 /** Moving less than this many screen pixels is a click with an unsteady hand. */
-const THRESHOLD = 4;
+export const THRESHOLD = 4;
 /** How close to a thin line you have to click, in screen pixels. */
 const REACH = 5;
 /** The loop is judged while it is drawn only if that is quick. Otherwise when it is done. */
 const LIVE_LIMIT = 500;
 /** Turning snaps to this, as in Foundry. */
-const STEP = Math.PI / 12;
+export const STEP = Math.PI / 12;
 
 type Press =
   | { kind: "select"; start: Point; loop: Point[] | null; keep: ReadonlySet<string>; open: boolean; click: () => void }
   | { kind: "move"; start: Point; corner: Point; lifted: boolean; copy: boolean; whole: boolean; click: () => void }
   | { kind: "grip"; start: Point; grip: Grip; frame: Frame; lifted: boolean; click: () => void };
 
-/** Picks things up and puts them somewhere else, turned or in another size: click, box, lasso, drag, handles. */
+/** Picks up whole strokes and shapes and puts them somewhere else, turned or in another size. */
 export class MoveTool implements Tool {
   #ids: ReadonlySet<string> = new Set();
   #press: Press | null = null;

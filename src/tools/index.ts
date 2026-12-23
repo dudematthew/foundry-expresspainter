@@ -1,4 +1,5 @@
 import type { ToolName } from "../ui/state.svelte";
+import { AreaTool } from "./area";
 import { FreehandTool } from "./freehand";
 import { MoveTool } from "./move";
 import { DragShapeTool, FreeShapeTool, PolygonTool } from "./shapes";
@@ -11,9 +12,12 @@ interface ToolEntry {
   create(easel: Easel): Tool;
 }
 
+/** What the first tool turns into while "Whole strokes" is ticked. */
+export const createStrokeTool = (easel: Easel): Tool => new MoveTool(easel);
+
 /** Every tool, in toolbar order. Add an entry (and its two texts in lang/en.json) and it shows up everywhere. */
 export const TOOLS: Record<ToolName, ToolEntry> = {
-  move: { icon: "fa-solid fa-arrows-up-down-left-right", key: "KeyV", create: (easel) => new MoveTool(easel) },
+  move: { icon: "fa-solid fa-object-group", key: "KeyV", create: (easel) => new AreaTool(easel) },
   brush: { icon: "fa-solid fa-paintbrush", key: "KeyB", create: (easel) => new FreehandTool(easel, false) },
   eraser: { icon: "fa-solid fa-eraser", key: "KeyE", create: (easel) => new FreehandTool(easel, true) },
   line: { icon: "fa-solid fa-slash", key: "KeyL", create: (easel) => new DragShapeTool(easel, "line") },

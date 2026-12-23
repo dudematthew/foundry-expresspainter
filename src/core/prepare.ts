@@ -1,7 +1,7 @@
 import { getStroke, getStrokePoints } from "perfect-freehand";
 import { decodePoints } from "./codec";
-import { placementOf, toWorld, type Placement } from "./placement";
-import { boundsOf, inPolygon, intersects, pad, segmentHits } from "./rect";
+import { placementOf, rectToLocal, toWorld, type Placement } from "./placement";
+import { boundsOf, inPolygon, intersects, overlap, pad, segmentHits } from "./rect";
 import type { BrushKind, Op, Paint, Point, Rect, ShapeOp, StrokeOp } from "./types";
 
 /** The subset of CanvasPath we draw with. Path2D implements it, and so can a test double. */
@@ -27,8 +27,10 @@ export interface PreparedOp extends Placement {
   lineWidth: number;
   /** What to draw, where it was drawn. Worked out when first needed, since much can be done without it. */
   path: () => Path2D;
-  /** Eraser marks that belong to it, also where it was drawn. */
+  /** What was cut off it, also where it was drawn. */
   cuts: PreparedOp[];
+  /** The corners of what can be seen of it, or its whole spine if no more than eraser marks were cut off. */
+  extent: Point[];
 }
 
 /** An op's own geometry, before it is put where it belongs. */
@@ -47,8 +49,30 @@ export function prepareOp(id: string, op: Op, points = decodePoints(op.pts), fin
   const placement = placementOf(op);
   const { dx, dy, r } = placement;
   const spine = dx || dy || r ? drawn.local.map((p) => toWorld(p, placement)) : drawn.local;
-  return { ...drawn, ...placement, id, op, cuts, spine, bounds: pad(boundsOf(spine), drawn.reach) };
+  const whole = { ...drawn, ...placement, id, op, cuts, spine, extent: spine, bounds: pad(boundsOf(spine), drawn.reach) };
+  return cuts.some(isFrame) ? framed(whole) : whole;
 }
+
+/** Is this a cut that keeps only what is inside? */
+export const isFrame = ({ op }: PreparedOp): boolean => op.k === "shape" && !!op.outside;
+
+/** A piece of a floor has to count as small, however large the floor was. */
+function framed(item: PreparedOp): PreparedOp {
+  const width = halfWidth(item);
+  let seen: Rect | null = pad(boundsOf(item.local), width);
+  for (const cut of item.cuts) if (seen && isFrame(cut)) seen = overlap(seen, boundsOf(cut.spine));
+  const { x, y, w, h } = seen ?? { ...item.local[0]!, w: 0, h: 0 };
+  // Whoever uses this adds the width of the line again.
+  const [dx, dy] = [Math.min(width, w / 2), Math.min(width, h / 2)];
+  const [x0, y0, x1, y1] = [x + dx, y + dy, x + w - dx, y + h - dy];
+  const extent = [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }].map((p) => toWorld(p, item));
+  const bounds = pad(boundsOf([[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([x, y]) => toWorld({ x: x!, y: y! }, item))), 1);
+  return { ...item, extent, bounds: overlap(item.bounds, bounds) ?? { x: bounds.x, y: bounds.y, w: 0, h: 0 } };
+}
+
+/** How far something visibly reaches from its line. */
+export const halfWidth = ({ op, blur }: Pick<PreparedOp, "op" | "blur">): number =>
+  (op.k === "stroke" ? op.size / 2 : op.line ? op.width / 2 : 0) + blur;
 
 const once = <T>(make: () => T): (() => T) => {
   let made: T | undefined;
@@ -133,8 +157,10 @@ function prepareShape(op: ShapeOp, points: Point[]): Drawn {
 }
 
 /** Could this op leave paint inside the rectangle? Precise enough that a long diagonal doesn't claim the whole map. */
-export function touches({ op, spine, closed, reach, bounds }: PreparedOp, rect: Rect): boolean {
+export function touches(item: PreparedOp, rect: Rect): boolean {
+  const { op, spine, closed, reach, bounds, cuts } = item;
   if (!intersects(bounds, rect)) return false;
+  if (cuts.some((cut) => isFrame(cut) && !touches(cut, rectToLocal(rect, item)))) return false;
   const zone = pad(rect, reach + 1);
   if (spine.length === 1) return true;
   // Either its edge passes through, or the rectangle lies entirely inside.
@@ -152,10 +178,10 @@ export function sameOp(a: Op, b: Op): boolean {
   return a.t === b.t && (a.dx ?? 0) === (b.dx ?? 0) && a.pts === b.pts && plain(a) === plain(b);
 }
 
-export const isErase = (op: Op): boolean => op.k === "stroke" && !!op.erase;
+export const isErase = (op: Op): boolean => !!op.erase;
 
 export const paintsOf = (op: Op): Paint[] =>
-  op.k === "stroke" ? (op.erase ? [] : [op.paint]) : [op.fill, op.line].filter((p) => !!p) as Paint[];
+  op.erase ? [] : op.k === "stroke" ? [op.paint] : [op.fill, op.line].filter((p) => !!p) as Paint[];
 
 /** A smooth curve through the midpoints of a point list. */
 function traceOpen(path: PathSink, pts: Point[]): void {

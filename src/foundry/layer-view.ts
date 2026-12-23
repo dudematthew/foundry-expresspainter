@@ -26,13 +26,7 @@ export class LayerView {
   }
 
   /** Bring the picture in line with what is saved. */
-  sync(
-    meta: LayerMeta,
-    ops: Record<string, Op>,
-    foregroundElevation: number,
-    /** Leave these out: they are being carried around. */
-    absent?: ReadonlySet<string>,
-  ): void {
+  sync(meta: LayerMeta, ops: Record<string, Op>, foregroundElevation: number): void {
     Object.assign(this.#container, placeInScene(meta.slot, foregroundElevation), { sort: meta.sort });
     this.#container.alpha = meta.opacity;
     this.#container.visible = meta.visible;
@@ -40,11 +34,11 @@ export class LayerView {
 
     const removed = new Set<string>();
     for (const [id, op] of this.#ops) {
-      if (id in ops && !absent?.has(id) && sameOp(op, ops[id]!)) continue;
+      if (id in ops && sameOp(op, ops[id]!)) continue;
       removed.add(id);
       this.#ops.delete(id);
     }
-    const added = Object.entries(ops).filter(([id]) => !this.#ops.has(id) && !absent?.has(id));
+    const added = Object.entries(ops).filter(([id]) => !this.#ops.has(id));
     for (const [id, op] of added) this.#ops.set(id, op);
     this.surface.update(added.map(([id, op]) => prepareOp(id, op)), removed);
   }

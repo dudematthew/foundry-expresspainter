@@ -1,5 +1,5 @@
 import { scratchContext, type PaintBox } from "./materials";
-import { isErase, paintsOf, touches, type PreparedOp } from "./prepare";
+import { isErase, isFrame, paintsOf, touches, type PreparedOp } from "./prepare";
 import { rectToLocal } from "./placement";
 import { drawOp } from "./rasterize";
 import { intersects, overlap, pad, union } from "./rect";
@@ -173,7 +173,7 @@ export class Surface {
     if (op.cuts.length) {
       // Cuts are costly to draw, and most don't reach this chunk.
       const area = rectToLocal(pad(chunk.rect, GUTTER / r), op);
-      op = { ...op, cuts: op.cuts.filter((cut) => touches(cut, area)) };
+      op = { ...op, cuts: op.cuts.filter((cut) => isFrame(cut) || touches(cut, area)) };
     }
     ctx.setTransform(r, 0, 0, r, GUTTER - chunk.rect.x * r, GUTTER - chunk.rect.y * r);
     drawOp(ctx, op, this.box);

@@ -1,19 +1,22 @@
+import { carve, holeIn } from "../core/area";
+import { tidy } from "../core/tidy";
 import {
-  encircled, enclosed, frameAround, isEverything, keepInReach, moving, paintAt, planAll, planChange, planCopy, resizing, topmostAt, turning,
+  encircled, erases, enclosed, frameAround, isEverything, keepInReach, moving, paintAt, planAll, planChange, planCopy, resizing, topmostAt, turning,
   type Change,
 } from "../core/arrange";
 import { fitClip, isOnTop, makeClip, type Clip } from "../core/clip";
 import { cornersOf, frameFor, gripsOf, isInside, type Frame, type Grip, type Resize } from "../core/frame";
 import { DELETE, setOp, type Patch } from "../core/patch";
-import { apply, IDENTITY, rotation, stretching, translation, type Matrix } from "../core/placement";
-import { isErase, prepareOp, type PreparedOp } from "../core/prepare";
-import { boundsOf } from "../core/rect";
+import { apply, IDENTITY, rotation, turn, stretching, translation, type Matrix } from "../core/placement";
+import { isErase, prepareOp, sameOp, type PreparedOp } from "../core/prepare";
+import { boundsOf, overlap } from "../core/rect";
 import { lookOf, painting, type Well } from "../core/recolor";
 import { buildStack } from "../core/stack";
 import { byOrder } from "../core/surface";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
-import type { Items } from "../tools/tool";
-import { view } from "../ui/state.svelte";
+import type { Area, Items } from "../tools/tool";
+import { options, view } from "../ui/state.svelte";
+import { t } from "./constants";
 import type { LayerView } from "./layer-view";
 import type { PaintStore } from "./store";
 
@@ -37,6 +40,8 @@ export interface ArrangerHost {
   /** Redraw the layers, leaving out what `absent` returns. */
   redraw(): void;
   setCursor(cursor: string): void;
+  snap(point: Point, halves?: boolean): Point;
+  magnet(point: Point): Point;
 }
 
 interface Carried {
@@ -48,20 +53,36 @@ interface Carried {
   ids: ReadonlySet<string>;
   /** Their own picture, floating above the layer. A whole layer needs none: its own picture moves. */
   float: { view: LayerView; meta: LayerMeta; ops: ReadonlyMap<string, Op> } | null;
+  /** They are a part of the picture. */
+  area: Area | null;
+  /** That part was just cut out of the layer, which goes into the same undo step as putting it down. */
+  carved: Hole | null;
   /** What happens to them when they are put down, and what that looks like. */
   change: Change | null;
   matrix: Matrix;
+  angle: number;
 }
 
-/** Does what the Move tool asks for: finds things on the paint layers, carries them and puts them down. */
+interface Hole {
+  id: string;
+  op: Op;
+  gone: ReadonlySet<string>;
+  needed: boolean;
+  /** The layer as it was, to notice if someone else paints on it in the meantime. */
+  seen: Record<string, Op>;
+}
+
+/** Does what the Select tool asks for: finds things on the paint layers, carries them and puts them down. */
 export class Arranger implements Items {
   #carried: Carried | null = null;
   #marks: PIXI.Graphics | null = null;
-  #drawn: { ids: ReadonlySet<string>; area?: Rect | Point[] | undefined } = { ids: new Set() };
+  #drawn: { ids: ReadonlySet<string>; area?: Rect | Point[] | undefined; part?: Area | null } = { ids: new Set() };
   #hovered: { layer: string; id: string } | null = null;
   #frame = 0;
   /** What was copied last. It survives a change of scene, but not a reload. */
   #clip: Clip | null = null;
+  #framed: { area: Area; frame: Frame } | null = null;
+  #pasted: { ids: string[]; outline: Point[] } | null = null;
 
   constructor(private readonly host: ArrangerHost) {}
 
@@ -91,10 +112,14 @@ export class Arranger implements Items {
     return this.#carried?.layer ?? null;
   }
 
-  /** What a layer shouldn't show, because it is in the air. */
-  absent(layer: string): ReadonlySet<string> | undefined {
+  /** What a layer should show while something from it is in the air. */
+  shown(layer: string, ops: Record<string, Op>): Record<string, Op> {
     const carried = this.#carried;
-    return carried?.layer === layer && !carried.copy && !carried.whole ? carried.ids : undefined;
+    if (carried?.layer !== layer || carried.copy || carried.whole) return ops;
+    const { carved, ids } = carried;
+    const absent = carved?.gone ?? ids;
+    const left = Object.fromEntries(Object.entries(ops).filter(([id]) => !absent.has(id)));
+    return carved?.needed ? { ...left, [carved.id]: carved.op } : left;
   }
 
   /* ---------------------------------------- Finding ---------------------------------------- */
@@ -136,11 +161,15 @@ export class Arranger implements Items {
   }
 
   existing(ids: ReadonlySet<string>): ReadonlySet<string> {
-    const { doc } = this.host.store ?? {};
+    if (!this.reachable()) return new Set();
+    const ops = this.host.store!.doc.ops[(this.layer ?? view.selected)!];
+    return new Set([...ids].filter((id) => ops?.[id]));
+  }
+
+  reachable(): boolean {
     const layer = this.layer ?? view.selected;
-    const meta = layer ? doc?.layers[layer] : undefined;
-    if (!layer || !meta?.visible || meta.locked) return new Set();
-    return new Set([...ids].filter((id) => doc!.ops[layer]?.[id]));
+    const meta = layer ? this.host.store?.doc.layers[layer] : undefined;
+    return !!meta?.visible && !meta.locked;
   }
 
   frame(ids: ReadonlySet<string>): Frame | null {
@@ -152,7 +181,10 @@ export class Arranger implements Items {
   }
 
   grip(ids: ReadonlySet<string>, point: Point): Grip | null {
-    const frame = this.frame(ids);
+    return this.#gripAt(this.frame(ids), point);
+  }
+
+  #gripAt(frame: Frame | null, point: Point): Grip | null {
     if (!frame) return null;
     const pixel = 1 / this.host.zoom;
     const near = gripsOf(frame, pixel)
@@ -163,7 +195,7 @@ export class Arranger implements Items {
   }
 
   corner(ids: ReadonlySet<string>): Point | null {
-    const spines = this.#find(ids).flatMap((o) => o.spine);
+    const spines = this.#find(ids).flatMap((o) => o.extent);
     return spines.length ? boundsOf(spines) : null;
   }
 
@@ -172,12 +204,13 @@ export class Arranger implements Items {
   outline(ids: ReadonlySet<string>, area?: Rect | Point[]): void {
     this.#drawn = { ids, area };
     view.picked = ids.size;
+    view.area = false;
     view.look = ids.size ? lookOf(this.#find(ids)) : null;
     this.redraw();
   }
 
-  hover(item: { layer: string; id: string } | null, on?: { grip: Grip; angle: number }): void {
-    this.host.setCursor(on ? cursorFor(on.grip, on.angle) : item ? "move" : "crosshair");
+  hover(item: { layer: string; id: string } | null, on?: { grip: Grip; angle: number }, inside = false): void {
+    this.host.setCursor(on ? cursorFor(on.grip, on.angle) : item || inside ? "move" : "crosshair");
     if (item?.id === this.#hovered?.id) return;
     this.#hovered = item;
     this.redraw();
@@ -194,7 +227,13 @@ export class Arranger implements Items {
       marks.lineStyle(3 * pixel, 0x000000, alpha * 0.6).drawPolygon(flat);
       marks.lineStyle(pixel, color, alpha).drawPolygon(flat);
     };
-    const { ids, area } = this.#drawn;
+    const { ids, area, part } = this.#drawn;
+    if (part) {
+      const matrix = this.#carried?.matrix ?? IDENTITY;
+      drawDashes(marks, part.outline.map((p) => apply(matrix, p)), pixel);
+      if (!this.#carried) this.#drawGrips(marks, this.frameOf(part), pixel);
+      return;
+    }
     const hovered = this.#hovered;
     if (hovered && !ids.has(hovered.id) && !this.#carried) {
       const op = this.host.viewOf(hovered.layer)?.surface.ops.find((o) => o.id === hovered.id);
@@ -211,7 +250,8 @@ export class Arranger implements Items {
       if (items.length > 1) outline(place(cornersOf(frame, 6 * pixel)), ORANGE, 0.6);
       if (!this.#carried && !area) this.#drawGrips(marks, frame, pixel);
     }
-    if (area) outline(Array.isArray(area) ? area : cornersOf({ angle: 0, box: area, margin: 0 }), 0xffffff, 0.9);
+    if (area && this.#dashed) drawDashes(marks, area as Point[], pixel);
+    else if (area) outline(Array.isArray(area) ? area : cornersOf({ angle: 0, box: area, margin: 0 }), 0xffffff, 0.9);
   }
 
   #drawGrips(marks: PIXI.Graphics, frame: Frame, pixel: number): void {
@@ -251,11 +291,15 @@ export class Arranger implements Items {
       items.forEach((o, i) => ops.set(o.id, { ...ops.get(o.id)!, t: i }));
       float = { view: this.host.createFloat(), meta: { ...meta, sort: meta.sort + 0.5 }, ops };
     }
-    this.#carried = { layer, copy, whole, items, ids: new Set(items.map((o) => o.id)), float, change: null, matrix: IDENTITY };
+    this.#pickUp({ layer, copy, whole, items, ids: new Set(items.map((o) => o.id)), float });
+    return true;
+  }
+
+  #pickUp(what: Omit<Carried, "area" | "carved" | "change" | "matrix" | "angle"> & Partial<Carried>): void {
+    this.#carried = { area: null, carved: null, change: null, matrix: IDENTITY, angle: 0, ...what };
     this.#drawFloat();
     this.#hovered = null;
     this.host.redraw();
-    return true;
   }
 
   carry(by: Point): Point {
@@ -267,6 +311,7 @@ export class Arranger implements Items {
   }
 
   turn(pivot: Point, angle: number): void {
+    if (this.#carried) this.#carried.angle = angle;
     this.#show(Math.abs(angle) > 1e-6 ? turning(pivot, angle) : null, rotation(pivot, angle));
   }
 
@@ -313,6 +358,7 @@ export class Arranger implements Items {
     const { store } = this.host;
     if (!carried || !store) return [];
     const { layer, whole, copy, change } = carried;
+    if (carried.carved) return this.#dropPart(carried, carried.carved);
     const ids = this.existing(carried.ids);
     // Without a change, a copy would lie exactly on top of the original. That would only be a trap.
     if (!ids.size || !change) {
@@ -347,9 +393,10 @@ export class Arranger implements Items {
 
   /* ---------------------------------------- In one step ---------------------------------------- */
 
-  nudge(ids: ReadonlySet<string>, by: Point): void {
+  nudge(ids: ReadonlySet<string>, by: Point): Point {
     const { x, y } = this.#clamp(this.#find(ids), by);
     if (x || y) this.#changeNow("nudge", ids, moving(x, y));
+    return { x, y };
   }
 
   turnBy(ids: ReadonlySet<string>, angle: number): void {
@@ -407,20 +454,22 @@ export class Arranger implements Items {
 
   /**
    * Paste onto the selected layer.
+   * It clicks into place near the grid if it was a part of the picture, and always goes to the grid otherwise.
    * @param at  Where the middle goes, or null for the very place it was copied from.
    * @returns The ids of what was pasted, or null if there was nothing to paste or nowhere to put it.
    */
-  paste(at: Point | null, snap: (point: Point) => Point): string[] | null {
+  paste(at: Point | null): string[] | null {
     const { store } = this.host;
     const layer = view.selected;
     if (!this.#clip || !store || !layer || !this.editable()) return null;
-    const ops = fitClip(this.#clip, this.gridSize);
+    const { ops, outline } = fitClip(this.#clip, this.gridSize);
     const items = ops.map((op, i) => prepareOp(String(i), op));
-    const box = boundsOf(items.flatMap((item) => item.spine));
+    const box = boundsOf(outline ?? items.flatMap((item) => item.extent));
 
     let by = { x: 0, y: 0 };
     if (at) {
-      const corner = snap({ x: at.x - box.w / 2, y: at.y - box.h / 2 });
+      const free = { x: at.x - box.w / 2, y: at.y - box.h / 2 };
+      const corner = outline ? this.host.magnet(free) : options.snap ? this.host.snap(free, true) : free;
       by = { x: corner.x - box.x, y: corner.y - box.y };
     }
     // Pasting twice in the same place would hide one copy under the other, so go on to the next square.
@@ -431,8 +480,186 @@ export class Arranger implements Items {
     const { x, y } = this.#clamp(items, by);
     const time = store.clock(layer);
     const plan = new Map(ops.map((op) => [foundry.utils.randomID(), { ...moving(x, y)(op), t: time() }]));
+    const ids = [...plan.keys()];
+    this.#pasted = outline ? { ids, outline: outline.map((p) => apply(translation(x, y), p)) } : null;
     this.#commit(layer, plan);
-    return [...plan.keys()];
+    return ids;
+  }
+
+  /* ---------------------------------------- Parts of the picture ---------------------------------------- */
+
+  #dashed = false;
+
+  mark(area: Area | null, drawing?: Point[]): void {
+    this.#dashed = !!drawing;
+    this.#drawn = { ids: new Set(), area: drawing, part: area };
+    Object.assign(view, { area: !!area, picked: 0, look: null });
+    this.redraw();
+  }
+
+  frameOf(area: Area): Frame {
+    if (this.#framed?.area === area) return this.#framed.frame;
+    const { outline, angle, ids } = area;
+    const box = boundsOf(outline.map((p) => turn(p, -angle)));
+    const hole = prepareOp("", holeIn(outline, 0));
+    const items = ids ? this.#find(ids) : this.#ops().filter((o) => !isErase(o.op) && erases(hole, o));
+    const frame: Frame = {
+      angle, box, margin: 0,
+      pivot: turn({ x: box.x + box.w / 2, y: box.y + box.h / 2 }, angle),
+      even: items.some((item) => Math.abs(Math.sin(2 * (item.r - angle))) > 1e-4),
+    };
+    this.#framed = { area, frame };
+    return frame;
+  }
+
+  gripOf(area: Area, point: Point): Grip | null {
+    return this.#gripAt(this.frameOf(area), point);
+  }
+
+  find(outline: Point[]): void {
+    const hole = prepareOp("", holeIn(outline, 0));
+    const paints = (layer: string) =>
+      this.host.viewOf(layer)?.surface.ops.some((o) => !isErase(o.op) && erases(hole, o)) ?? false;
+    if (!view.selected || paints(view.selected)) return;
+    for (const row of buildStack(this.host.store?.doc.layers ?? {})) {
+      if (row.kind === "fixed" || row.meta.locked || !row.meta.visible || !paints(row.id)) continue;
+      view.selected = row.id;
+      return;
+    }
+  }
+
+  liftArea(area: Area, copy: boolean): boolean {
+    if (area.ids) {
+      if (!this.lift(area.ids, { copy })) return false;
+      this.#carried!.area = area;
+      return true;
+    }
+    const meta = this.host.editable();
+    const { store } = this.host;
+    const layer = view.selected;
+    if (!meta || !store || !layer) return false;
+    const op = holeIn(area.outline, store.clock(layer)());
+    const id = foundry.utils.randomID();
+    const { pieces, gone, needed } = carve(this.#ops(), prepareOp(id, op));
+    if (!pieces.length) {
+      ui.notifications.info(t("Warn.NothingHere", { name: meta.name }));
+      return false;
+    }
+    const ops = new Map(pieces.map((piece, i) => [foundry.utils.randomID(), { ...piece, t: i }]));
+    this.#pickUp({
+      layer, copy, area, whole: false, ids: new Set(ops.keys()),
+      items: [...ops].map(([id, piece]) => prepareOp(id, piece)),
+      float: { view: this.host.createFloat(), meta: { ...meta, sort: meta.sort + 0.5 }, ops },
+      carved: { id, op, gone: new Set(gone), needed, seen: { ...store.doc.ops[layer] } },
+    });
+    return true;
+  }
+
+  dropArea(): Area | null {
+    const { area, change, matrix, angle, copy } = this.#carried ?? {};
+    const ids = this.drop();
+    if (!area) return null;
+    if (!change || !ids.length) return area;
+    return this.#moved(area, ids, matrix!, angle!, copy ? undefined : area);
+  }
+
+  /** Put down what was cut out of the layer: the hole, what is gone because of it, and the pieces on top. */
+  #dropPart(carried: Carried, hole: Hole): string[] {
+    const { layer, copy, change, area, float } = carried;
+    const store = this.host.store!;
+    if (!change || !this.reachable()) {
+      this.release();
+      return [];
+    }
+    let { op, gone, needed } = hole;
+    let pieces: Array<[string, Op]> = [...float!.ops];
+    const now = store.doc.ops[layer] ?? {};
+    const same = Object.keys(now).length === Object.keys(hole.seen).length && Object.keys(now).every((id) => now[id] === hole.seen[id]);
+    if (!same) {
+      // Someone else has painted here in the meantime, so cut again.
+      op = holeIn(area!.outline, store.clock(layer)());
+      const ops = Object.entries(now).map(([id, op]) => prepareOp(id, op)).sort(byOrder);
+      const fresh = carve(ops, prepareOp(hole.id, op));
+      [gone, needed] = [new Set(fresh.gone), fresh.needed];
+      pieces = fresh.pieces.map((piece) => [foundry.utils.randomID(), piece]);
+    }
+    const time = store.clock(layer);
+    const patches: Patch[] = copy ? [] : [...gone].map((id) => ({ path: ["ops", layer, id], value: DELETE }));
+    if (!copy && needed) patches.push(setOp(layer, hole.id, op));
+    for (const [id, piece] of pieces) patches.push(setOp(layer, id, { ...change(piece), t: time() }));
+    this.#letGo();
+    store.commit(patches);
+    float!.view.destroy();
+    return pieces.map(([id]) => id);
+  }
+
+  nudgeArea(area: Area, by: Point): Area {
+    if (area.ids) {
+      const { x, y } = this.nudge(area.ids, by);
+      return this.#moved(area, area.ids, translation(x, y), 0, area);
+    }
+    if (!this.liftArea(area, false)) return area;
+    this.carry(by);
+    return this.dropArea()!;
+  }
+
+  turnArea(area: Area, angle: number): Area {
+    const { pivot } = this.frameOf(area);
+    if (area.ids) {
+      this.#changeNow("turn", area.ids, turning(pivot, angle));
+      return this.#moved(area, area.ids, rotation(pivot, angle), angle, area);
+    }
+    if (!this.liftArea(area, false)) return area;
+    this.turn(pivot, angle);
+    return this.dropArea()!;
+  }
+
+  #moved({ outline, angle }: Area, ids: Iterable<string>, matrix: Matrix, turned: number, before?: Area): Area {
+    const set = new Set(ids);
+    return { outline: outline.map((p) => apply(matrix, p)), angle: angle + turned, ids: set, sample: this.#sampleOf(set), before };
+  }
+
+  #sampleOf(ids: ReadonlySet<string>): Op | undefined {
+    const [id] = ids;
+    return this.host.store?.doc.ops[view.selected ?? ""]?.[id ?? ""];
+  }
+
+  holdsStill({ ids, sample }: Area): boolean {
+    const now = ids && this.reachable() ? this.#sampleOf(ids) : undefined;
+    return !!now && !!sample && sameOp(now, sample);
+  }
+
+  removeArea({ ids, outline }: Area): void {
+    if (ids) return this.remove(ids);
+    const { store } = this.host;
+    const layer = view.selected;
+    if (!store || !layer || !this.editable()) return;
+    const [id, op] = [foundry.utils.randomID(), holeIn(outline, store.clock(layer)())];
+    const ops = this.#ops();
+    const { gone, needed } = tidy(ops, prepareOp(id, op), 200);
+    if (!needed && !gone.length) return;
+    const patches = gone.map((id): Patch => ({ path: ["ops", layer, id], value: DELETE }));
+    store.commit(needed ? [...patches, setOp(layer, id, op)] : patches);
+  }
+
+  copyArea({ ids, outline }: Area): void {
+    const clip = ids
+      ? makeClip(this.#ops(), ids, this.gridSize)
+      : { ops: carve(this.#ops(), prepareOp("", holeIn(outline, Number.MAX_SAFE_INTEGER))).pieces.map((op, t) => ({ ...op, t })), grid: this.gridSize };
+    if (clip.ops.length) this.#clip = { ...clip, outline };
+    else ui.notifications.info(t("Warn.NothingHere", { name: this.host.store?.doc.layers[view.selected ?? ""]?.name ?? "" }));
+  }
+
+  areaAround(ids: Iterable<string> | null): Area | null {
+    const list = ids && [...ids];
+    const items = this.#ops().filter((o) => !isErase(o.op) && (!list || list.includes(o.id)));
+    const set = list && new Set(list);
+    const sample = set ? this.#sampleOf(set) : undefined;
+    if (list && this.#pasted?.ids.join() === list.join()) return { outline: this.#pasted.outline, angle: 0, ids: set, sample };
+    const around = frameAround(items);
+    const { limits } = this.host;
+    const seen = around && (list ? around : overlap(around, limits));
+    return seen && { outline: cornersOf({ angle: 0, box: seen, margin: 0 }), angle: 0, ids: set, sample };
   }
 
   get canPaste(): boolean {
@@ -457,6 +684,29 @@ export class Arranger implements Items {
     const frame = frameAround(items);
     return frame ? keepInReach(frame, this.host.limits, this.gridSize / 4, by) : by;
   }
+}
+
+/** An outline in black and white dashes, which shows on any map. */
+function drawDashes(marks: PIXI.Graphics, outline: readonly Point[], pixel: number): void {
+  marks.lineStyle(pixel * 1.5, 0x000000, 0.85).drawPolygon(outline.flatMap(({ x, y }) => [x, y]));
+  marks.lineStyle(pixel * 1.5, 0xffffff, 1);
+  // Longer dashes on a very long outline keep this quick when zoomed in far.
+  const length = outline.reduce((sum, a, i) => {
+    const b = outline[(i + 1) % outline.length]!;
+    return sum + Math.hypot(b.x - a.x, b.y - a.y);
+  }, 0);
+  const dash = Math.max(5 * pixel, length / 3000);
+  let done = 0;
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length]!;
+    const side = Math.hypot(b.x - a.x, b.y - a.y);
+    const at = (d: number) => [a.x + ((b.x - a.x) * d) / side, a.y + ((b.y - a.y) * d) / side] as const;
+    for (let n = Math.floor(done / (2 * dash)); n * 2 * dash < done + side; n++) {
+      const [from, to] = [Math.max(0, n * 2 * dash - done), Math.min(side, (n * 2 + 1) * dash - done)];
+      if (to > from) marks.moveTo(...at(from)).lineTo(...at(to));
+    }
+    done += side;
+  });
 }
 
 /** The resize cursor that points the way a handle goes, also when its box is turned. */

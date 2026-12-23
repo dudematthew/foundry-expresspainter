@@ -27,14 +27,14 @@ describe("clips", () => {
 
   it("are unchanged on the same grid", () => {
     const clip = makeClip([table()], new Set(["table"]), 100);
-    expect(fitClip(clip, 100)).toBe(clip.ops);
+    expect(fitClip(clip, 100)).toBe(clip);
   });
 
   it("cover as many squares on another grid, with everything in proportion", () => {
     const moved = moving(100, 0)(turning({ x: 200, y: 150 }, 0.5)(table().op));
     const cut = stroke("e", 7, [[290, 100], [310, 100]], { erase: true }).op as StrokeOp;
     const before = prepareOp("a", { ...moved, cuts: [cut] } as Op);
-    const [op] = fitClip({ ops: [before.op], grid: 100 }, 50);
+    const [op] = fitClip({ ops: [before.op], grid: 100 }, 50).ops;
     const after = prepareOp("b", op!);
     before.spine.forEach((p, i) => {
       expect(after.spine[i]!.x).toBeCloseTo(p.x / 2, 0);

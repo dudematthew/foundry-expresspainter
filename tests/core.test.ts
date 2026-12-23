@@ -108,7 +108,7 @@ describe("walls", () => {
     return new PaintMask(w, h, rgba, { x: 100, y: 200, w: w * 4, h: h * 4 }, 0.25);
   };
   it("follow a line and skip what was erased", () => {
-    const line = { op: { k: "stroke" }, closed: false, spine: [{ x: 110, y: 210 }, { x: 290, y: 210 }] } as unknown as PreparedOp;
+    const line = { op: { k: "stroke" }, closed: false, cuts: [], spine: [{ x: 110, y: 210 }, { x: 290, y: 210 }] } as unknown as PreparedOp;
     const walls = wallsAlongLines([line], mask(50, 10, (x) => x < 20 || x > 30), 2);
     expect(walls).toHaveLength(2);
     expect(walls[0]![0]).toBe(110);

@@ -1,6 +1,5 @@
-import { halfWidth } from "./arrange";
 import { turn } from "./placement";
-import type { PreparedOp } from "./prepare";
+import { halfWidth, type PreparedOp } from "./prepare";
 import { boundsOf } from "./rect";
 import type { Point, Rect } from "./types";
 
@@ -28,11 +27,11 @@ const FLAT = 1;
 export function frameFor(items: readonly PreparedOp[]): Frame | null {
   if (!items.length) return null;
   const angle = items.length === 1 ? items[0]!.r : 0;
-  const boxOf = (item: PreparedOp, r: number) => boundsOf(item.spine.map((p) => turn(p, -r)));
+  const boxOf = (item: PreparedOp, r: number) => boundsOf(item.extent.map((p) => turn(p, -r)));
   const centers = items.map((item) => turn(middle(boxOf(item, item.r)), item.r));
   return {
     angle,
-    box: items.length === 1 ? boxOf(items[0]!, angle) : boundsOf(items.flatMap((item) => item.spine)),
+    box: items.length === 1 ? boxOf(items[0]!, angle) : boundsOf(items.flatMap((item) => item.extent)),
     margin: Math.max(...items.map(halfWidth)),
     pivot: {
       x: centers.reduce((sum, c) => sum + c.x, 0) / centers.length,
