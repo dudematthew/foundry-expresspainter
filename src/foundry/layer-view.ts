@@ -1,4 +1,5 @@
 import type { PaintBox } from "../core/materials";
+import { type Matrix } from "../core/placement";
 import { prepareOp, sameOp } from "../core/prepare";
 import { GUTTER, Surface, TEXELS, type Chunk } from "../core/surface";
 import type { LayerMeta, Op, Rect, Slot } from "../core/types";
@@ -48,9 +49,10 @@ export class LayerView {
     this.surface.update(added.map(([id, op]) => prepareOp(id, op)), removed);
   }
 
-  /** Show the whole picture somewhere else, without redrawing it. */
-  offset(x: number, y: number): void {
-    if (!this.#container.destroyed) this.#container.position.set(this.origin.x + x, this.origin.y + y);
+  /** Show the whole picture moved, turned or stretched, without redrawing it. */
+  transform([a, b, c, d, e, f]: Matrix): void {
+    if (this.#container.destroyed) return;
+    this.#container.transform.setFromMatrix(new PIXI.Matrix(a, b, c, d, this.origin.x + e, this.origin.y + f));
   }
 
   destroy(): void {

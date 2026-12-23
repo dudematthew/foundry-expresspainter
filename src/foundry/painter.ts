@@ -264,7 +264,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   resize(direction: number): void {
-    stepSize(direction);
+    // With things selected, the same keys and wheel turn them instead.
+    if (!this.#tool?.turn?.(direction)) stepSize(direction);
     this.#drawCursor();
   }
 
@@ -353,14 +354,18 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     return { x: x - origin.x, y: y - origin.y };
   }
 
-  measure(size: { width: number; height?: number } | null, at?: Point): void {
+  measure(size: { width: number; height?: number } | { angle: number } | null, at?: Point): void {
     const label = this.#label;
     if (!label) return;
     label.visible = !!size;
     if (!size || !at) return;
     const units = (px: number) => Math.round((px / canvas.dimensions!.distancePixels) * 10) / 10;
-    const text = [size.width, size.height].filter((v) => v !== undefined).map(units).join(" × ");
-    label.text = `${text} ${canvas.scene!.grid.units ?? ""}`.trim();
+    if ("angle" in size) {
+      label.text = `${((Math.round((size.angle * 180) / Math.PI) % 360) + 360) % 360}°`;
+    } else {
+      const text = [size.width, size.height].filter((v) => v !== undefined).map(units).join(" × ");
+      label.text = `${text} ${canvas.scene!.grid.units ?? ""}`.trim();
+    }
     label.scale.set(0.55 / this.zoom);
     label.position.set(at.x + this.#origin.x + 14 / this.zoom, at.y + this.#origin.y - 10 / this.zoom);
   }
@@ -433,7 +438,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   setLayer<K extends keyof LayerMeta>(id: string, field: K, value: LayerMeta[K]): void {
     this.cancel();
     const patches = [setField(id, field, value)];
-    if (field === "name") this.#store?.commit(patches);
+    if (field === "name" || field === "color") this.#store?.commit(patches);
     else this.#store?.adjust(patches);
   }
 

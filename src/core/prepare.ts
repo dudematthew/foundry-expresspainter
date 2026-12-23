@@ -1,17 +1,20 @@
 import { getStroke, getStrokePoints } from "perfect-freehand";
 import { decodePoints } from "./codec";
-import { boundsOf, intersects, pad, segmentHits } from "./rect";
+import { placementOf, toWorld, type Placement } from "./placement";
+import { boundsOf, inPolygon, intersects, pad, segmentHits } from "./rect";
 import type { BrushKind, Op, Paint, Point, Rect, ShapeOp, StrokeOp } from "./types";
 
 /** The subset of CanvasPath we draw with. Path2D implements it, and so can a test double. */
 export type PathSink = Pick<Path2D, "moveTo" | "lineTo" | "quadraticCurveTo" | "closePath" | "ellipse" | "rect">;
 
 /** An op with its geometry worked out, ready to be drawn any number of times. */
-export interface PreparedOp {
+export interface PreparedOp extends Placement {
   id: string;
   op: Op;
-  /** The line the hand followed, or the outline of a shape. Used for walls and for hit tests. */
+  /** The line the hand followed, or the outline of a shape, where it is now. Used for walls and for hit tests. */
   spine: Point[];
+  /** The same where it was drawn, before it was moved or turned. */
+  local: Point[];
   closed: boolean;
   /** How far paint reaches from the spine. */
   reach: number;
@@ -22,15 +25,14 @@ export interface PreparedOp {
   /** Is `path` an outline to be filled, or a centre line to be stroked at `lineWidth`? */
   render: "fill" | "stroke";
   lineWidth: number;
-  /** Where it was drawn. Everything else here is where it is now, `dx` and `dy` further on. */
-  path: Path2D;
-  dx: number;
-  dy: number;
+  /** What to draw, where it was drawn. Worked out when first needed, since much can be done without it. */
+  path: () => Path2D;
+  /** Eraser marks that belong to it, also where it was drawn. */
   cuts: PreparedOp[];
 }
 
-/** An op's own geometry, before moves and cuts. */
-type Drawn = Omit<PreparedOp, "dx" | "dy" | "cuts">;
+/** An op's own geometry, before it is put where it belongs. */
+type Drawn = Pick<PreparedOp, "local" | "closed" | "reach" | "blur" | "render" | "lineWidth" | "path">;
 
 /** perfect-freehand settings per brush. `thinning` is how much speed or pressure changes the width. */
 const FEEL: Record<Exclude<BrushKind, "marker">, { thinning: number; taper: number; simulated: number }> = {
@@ -40,94 +42,103 @@ const FEEL: Record<Exclude<BrushKind, "marker">, { thinning: number; taper: numb
 };
 
 export function prepareOp(id: string, op: Op, points = decodePoints(op.pts), finished = true): PreparedOp {
-  const drawn = op.k === "stroke" ? prepareStroke(id, op, points, finished) : prepareShape(id, op, points);
+  const drawn = op.k === "stroke" ? prepareStroke(op, points, finished) : prepareShape(op, points);
   const cuts = (op.cuts ?? []).map((cut, i) => prepareOp(`${id}/${i}`, cut));
-  return shifted({ ...drawn, dx: 0, dy: 0, cuts }, op.dx ?? 0, op.dy ?? 0);
+  const placement = placementOf(op);
+  const { dx, dy, r } = placement;
+  const spine = dx || dy || r ? drawn.local.map((p) => toWorld(p, placement)) : drawn.local;
+  return { ...drawn, ...placement, id, op, cuts, spine, bounds: pad(boundsOf(spine), drawn.reach) };
 }
 
-/** The same thing somewhere else. */
-export function shifted(prepared: PreparedOp, dx: number, dy: number): PreparedOp {
-  if (!dx && !dy) return prepared;
-  const { spine, bounds } = prepared;
-  return {
-    ...prepared,
-    dx: prepared.dx + dx,
-    dy: prepared.dy + dy,
-    spine: spine.map((p) => ({ ...p, x: p.x + dx, y: p.y + dy })),
-    bounds: { ...bounds, x: bounds.x + dx, y: bounds.y + dy },
-  };
-}
+const once = <T>(make: () => T): (() => T) => {
+  let made: T | undefined;
+  return () => (made ??= make());
+};
 
-function prepareStroke(id: string, op: StrokeOp, points: Point[], finished: boolean): Drawn {
+function prepareStroke(op: StrokeOp, points: Point[], finished: boolean): Drawn {
   const blur = op.size * 0.22 * op.soft;
   const size = Math.max(op.size - blur * 2, 0.5);
   const reach = op.size * 0.75 + blur * 3 + 1;
   const options = { size, streamline: 0.15 + op.smooth * 0.65, smoothing: 0.5, last: finished };
   const input = points.map((p) => ({ x: p.x, y: p.y, pressure: p.p ?? 0.5 }));
-  const path = new Path2D();
-  const base = { id, op, spine: points, closed: false, reach, bounds: pad(boundsOf(points), reach), blur, path };
+  const base = { local: points, closed: false, reach, blur };
+  const draw = (trace: typeof traceOpen, points: () => Point[]) =>
+    once(() => {
+      const path = new Path2D();
+      trace(path, points());
+      return path;
+    });
 
   // A constant-width brush is a true stroked curve: no pinching, however tight the turn or fat the brush.
   if (op.brush === "marker") {
-    traceOpen(path, getStrokePoints(input, options).map((p) => ({ x: p.point[0]!, y: p.point[1]! })));
-    return { ...base, render: "stroke", lineWidth: size };
+    const path = draw(traceOpen, () => getStrokePoints(input, options).map((p) => ({ x: p.point[0]!, y: p.point[1]! })));
+    return { ...base, render: "stroke", lineWidth: size, path };
   }
 
   const feel = FEEL[op.brush];
-  const outline = getStroke(input, {
-    ...options,
-    thinning: feel.thinning,
-    simulatePressure: points[0]?.p === undefined,
-    start: { taper: feel.taper * size, cap: true },
-    end: { taper: finished ? feel.taper * size : 0, cap: true },
-  });
-  traceClosed(path, outline.map(([x, y]) => ({ x: x!, y: y! })));
-  return { ...base, render: "fill", lineWidth: 0 };
+  const path = draw(traceClosed, () =>
+    getStroke(input, {
+      ...options,
+      thinning: feel.thinning,
+      simulatePressure: points[0]?.p === undefined,
+      start: { taper: feel.taper * size, cap: true },
+      end: { taper: finished ? feel.taper * size : 0, cap: true },
+    }).map(([x, y]) => ({ x: x!, y: y! })),
+  );
+  return { ...base, render: "fill", lineWidth: 0, path };
 }
 
-function prepareShape(id: string, op: ShapeOp, points: Point[]): Drawn {
+function prepareShape(op: ShapeOp, points: Point[]): Drawn {
   const blur = 30 * op.soft;
-  const path = new Path2D();
   const closed = op.shape !== "line";
-  let spine = points;
+  let local = points;
+  let trace: (path: Path2D) => void;
   const a = points[0] ?? { x: 0, y: 0 };
   const b = points[1] ?? a;
   switch (op.shape) {
     case "rect":
-      spine = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
-      path.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
+      local = [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
+      trace = (path) => path.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
       break;
     case "ellipse": {
       const cx = (a.x + b.x) / 2;
       const cy = (a.y + b.y) / 2;
       const rx = Math.abs(b.x - a.x) / 2;
       const ry = Math.abs(b.y - a.y) / 2;
-      const steps = Math.min(64, Math.max(12, Math.round((rx + ry) / 12)));
-      spine = Array.from({ length: steps }, (_, i) => {
+      const steps = Math.min(64, Math.max(24, Math.round((rx + ry) / 12)));
+      local = Array.from({ length: steps }, (_, i) => {
         const angle = (i / steps) * Math.PI * 2;
         return { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry };
       });
-      path.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      trace = (path) => path.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       break;
     }
     case "free":
-      traceClosed(path, points);
+      trace = (path) => traceClosed(path, points);
       break;
     default:
-      points.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
-      if (closed) path.closePath();
+      trace = (path) => {
+        points.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
+        if (closed) path.closePath();
+      };
   }
   // Mitred corners can poke out a little further than half the line width.
   const reach = (op.line ? op.width * 0.75 : 0) + blur * 3 + 1;
-  return { id, op, spine, closed, reach, bounds: pad(boundsOf(spine), reach), blur, render: "fill", lineWidth: op.width, path };
+  const path = once(() => {
+    const made = new Path2D();
+    trace(made);
+    return made;
+  });
+  return { local, closed, reach, blur, render: "fill", lineWidth: op.width, path };
 }
 
 /** Could this op leave paint inside the rectangle? Precise enough that a long diagonal doesn't claim the whole map. */
 export function touches({ op, spine, closed, reach, bounds }: PreparedOp, rect: Rect): boolean {
   if (!intersects(bounds, rect)) return false;
-  if (op.k === "shape" && op.fill) return true;
-  const zone = pad(rect, reach);
+  const zone = pad(rect, reach + 1);
   if (spine.length === 1) return true;
+  // Either its edge passes through, or the rectangle lies entirely inside.
+  if (op.k === "shape" && op.fill && inPolygon({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }, spine)) return true;
   for (let i = 1; i < spine.length; i++) if (segmentHits(spine[i - 1]!, spine[i]!, zone)) return true;
   return closed && segmentHits(spine.at(-1)!, spine[0]!, zone);
 }
@@ -135,9 +146,10 @@ export function touches({ op, spine, closed, reach, bounds }: PreparedOp, rect: 
 /** Are these the same picture? Ids stay the same when something is moved, so ids alone can't tell. */
 export function sameOp(a: Op, b: Op): boolean {
   if (a === b) return true;
-  const plain = ({ dx = 0, dy = 0, cuts = [], ...rest }: Op) => JSON.stringify([dx, dy, cuts, Object.entries(rest).sort()]);
+  const plain = ({ dx = 0, dy = 0, r = 0, cuts = [], ...rest }: Op) =>
+    JSON.stringify([dx, dy, r, cuts, Object.entries(rest).sort()]);
   // Nearly every difference shows in these, and comparing them is cheap.
-  return a.t === b.t && (a.dx ?? 0) === (b.dx ?? 0) && (a.dy ?? 0) === (b.dy ?? 0) && a.pts === b.pts && plain(a) === plain(b);
+  return a.t === b.t && (a.dx ?? 0) === (b.dx ?? 0) && a.pts === b.pts && plain(a) === plain(b);
 }
 
 export const isErase = (op: Op): boolean => op.k === "stroke" && !!op.erase;

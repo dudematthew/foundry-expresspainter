@@ -11,7 +11,7 @@ const layer = (slot: Slot, sort = 0): LayerMeta => ({
   name: "x", slot, sort, opacity: 1, visible: true, gm: false, locked: false,
 });
 const op = { k: "stroke", t: 1, a: 1, pts: "" } as unknown as Op;
-const saved = { ...op, dx: 0, dy: 0, cuts: [] };
+const saved = { ...op, dx: 0, dy: 0, r: 0, cuts: [] };
 
 describe("codec", () => {
   it("round-trips to an eighth of a pixel, negatives and big jumps included", () => {

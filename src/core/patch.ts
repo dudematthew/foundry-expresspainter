@@ -84,7 +84,7 @@ export class PatchQueue {
         // Foundry merges objects, so a key that is missing would keep its old value on the server.
         // For an op that was never moved, "missing" has to be said out loud.
         const isOp = key.startsWith("ops.") && key.split(".").length === 3;
-        update[`${prefix}.${key}`] = isOp ? { dx: 0, dy: 0, cuts: [], ...(value as Op) } : value;
+        update[`${prefix}.${key}`] = isOp ? { dx: 0, dy: 0, r: 0, cuts: [], ...(value as Op) } : value;
         continue;
       }
       const dot = key.lastIndexOf(".");

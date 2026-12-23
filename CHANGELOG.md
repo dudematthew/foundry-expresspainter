@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Resize and turn what you have selected with the Move tool, with handles, Shift+wheel or the `[` and `]` keys
+- Rooms and other shapes keep their texture and outline at the same scale when they are resized
+- Give layers a color, in the same place where you rename them
+- Moving a large number of things with eraser marks on them is about twice as fast
+
 ## 0.2.0
 
 - New Move tool (V): drag anything you have painted, on whichever layer it is

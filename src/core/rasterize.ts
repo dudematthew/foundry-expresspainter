@@ -1,11 +1,11 @@
 import { scratchContext, type PaintBox } from "./materials";
 import { isErase, type PreparedOp } from "./prepare";
-import { overlap } from "./rect";
+import { boundsOf, overlap, pad } from "./rect";
 import type { Rect } from "./types";
 
 const scratches: Partial<Record<"mask" | "group", CanvasRenderingContext2D>> = {};
 
-/** The part of a canvas, in whole pixels, that something can touch. */
+/** The part of a canvas, in whole pixels, that an area of the scene covers. */
 function pixelsOf({ canvas }: CanvasRenderingContext2D, { a, d, e, f }: DOMMatrix, area: Rect): Rect | null {
   const x = Math.floor(area.x * a + e) - 1;
   const y = Math.floor(area.y * d + f) - 1;
@@ -45,32 +45,36 @@ function layOver(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2
  * Each op is drawn in one go, so a half-transparent stroke that crosses itself doesn't get darker.
  */
 export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box: PaintBox): void {
-  const { op, cuts, dx, dy } = prepared;
+  const { op, cuts, bounds, dx, dy, r } = prepared;
   if (cuts.length) {
     // Its eraser marks must not touch anything else, so it is put together on its own first.
     const transform = ctx.getTransform();
-    const pixels = pixelsOf(ctx, transform, prepared.bounds);
+    const pixels = pixelsOf(ctx, transform, bounds);
     if (!pixels) return;
     const group = scratchFor("group", ctx, transform, pixels);
     drawOp(group, { ...prepared, cuts: [] }, box);
     group.translate(dx, dy);
+    group.rotate(r);
     for (const cut of cuts) drawOp(group, cut, box);
     return layOver(ctx, group, pixels);
   }
+  // This has to be known before the canvas is turned.
+  const pixels = prepared.blur ? pixelsOf(ctx, ctx.getTransform(), bounds) : null;
   ctx.save();
   ctx.translate(dx, dy);
+  if (r) ctx.rotate(r);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
   ctx.globalAlpha = op.a;
   if (isErase(op)) {
     ctx.globalCompositeOperation = "destination-out";
-    paint(ctx, prepared, "#000", prepared.render);
+    paint(ctx, prepared, "#000", prepared.render, pixels);
   } else if (op.k === "stroke") {
-    paint(ctx, prepared, box.style(op.paint, op.brush), prepared.render);
+    paint(ctx, prepared, box.style(op.paint, op.brush), prepared.render, pixels);
   } else {
-    if (op.fill && prepared.closed) paint(ctx, prepared, box.style(op.fill), "fill");
+    if (op.fill && prepared.closed) paint(ctx, prepared, box.style(op.fill), "fill", pixels);
     if (op.shape === "rect" || op.shape === "polygon") ctx.lineJoin = "miter";
-    if (op.line) paint(ctx, prepared, box.style(op.line), "stroke");
+    if (op.line) paint(ctx, prepared, box.style(op.line), "stroke", pixels);
   }
   ctx.restore();
 }
@@ -80,9 +84,12 @@ function paint(
   prepared: PreparedOp,
   style: string | CanvasPattern | null,
   mode: "fill" | "stroke",
+  /** For soft things, the part of the canvas they can touch. */
+  pixels: Rect | null,
 ): void {
   if (!style) return; // Still loading; the surface repaints when it arrives.
-  const { path, blur, lineWidth } = prepared;
+  const { blur, lineWidth } = prepared;
+  const path = prepared.path();
   const put = (target: CanvasRenderingContext2D, fill: string | CanvasPattern) => {
     target.lineWidth = lineWidth;
     if (mode === "fill") {
@@ -97,7 +104,7 @@ function paint(
 
   // Filters work in canvas pixels, so the radius has to follow the scale.
   const transform = ctx.getTransform();
-  const filter = `blur(${blur * transform.a}px)`;
+  const filter = `blur(${blur * Math.hypot(transform.a, transform.b)}px)`;
   if (typeof style === "string") {
     ctx.filter = filter;
     put(ctx, style);
@@ -106,9 +113,6 @@ function paint(
   }
 
   // Soft texture: blur the shape, not the texture. Draw a soft mask, then pour the texture into it.
-  const { bounds, dx, dy } = prepared;
-  // The transform already includes the move, and the bounds do too.
-  const pixels = pixelsOf(ctx, transform, { ...bounds, x: bounds.x - dx, y: bounds.y - dy });
   if (!pixels) return;
   const scratch = scratchFor("mask", ctx, transform, pixels);
   scratch.lineCap = ctx.lineCap;
@@ -118,6 +122,7 @@ function paint(
   scratch.filter = "none";
   scratch.globalCompositeOperation = "source-in";
   scratch.fillStyle = style;
-  scratch.fillRect(bounds.x - dx, bounds.y - dy, bounds.w, bounds.h);
+  const area = pad(boundsOf(prepared.local), prepared.reach);
+  scratch.fillRect(area.x, area.y, area.w, area.h);
   layOver(ctx, scratch, pixels);
 }

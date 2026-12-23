@@ -12,7 +12,7 @@
       "free": "Freeform Area"
     },
     "Tip": {
-      "move": "Drag something to move it. Shift+click or Shift+drag a box selects several, Alt+drag copies, Ctrl+drag moves the whole layer. Arrow keys, Delete and Ctrl+D work too.",
+      "move": "Drag to move, or use the handles to resize and turn. Shift+wheel turns too. Shift+click or Shift+drag a box selects several, Alt+drag copies, Ctrl+drag moves the whole layer.",
       "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke.",
       "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
       "line": "Alt locks the angle. Shift ignores the grid.",
@@ -75,7 +75,20 @@
       "locked": "Lock or unlock",
       "opacity": "Layer",
       "rename": "Layer name",
-      "nameHint": "Drag to reorder, double-click to rename"
+      "nameHint": "Drag to reorder, double-click to change the name or color",
+      "edit": "Name and color",
+      "color": "Color"
+    },
+    "Color": {
+      "0": "No color",
+      "1": "Red",
+      "2": "Orange",
+      "3": "Yellow",
+      "4": "Green",
+      "5": "Teal",
+      "6": "Blue",
+      "7": "Purple",
+      "8": "Pink"
     },
     "Fixed": {
       "foreground": "Foreground and roofs",
@@ -95,8 +108,8 @@
       "remove": "Delete the layer"
     },
     "Key": {
-      "smaller": "Smaller brush",
-      "larger": "Larger brush",
+      "smaller": "Smaller brush, or turn the selection left",
+      "larger": "Larger brush, or turn the selection right",
       "redo": "Redo",
       "finish": "Close the polygon",
       "cancel": "Cancel the current stroke or selection",

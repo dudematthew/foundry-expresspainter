@@ -1,7 +1,10 @@
 import {
-  enclosed, frameAround, frameOf, isEverything, keepInReach, planCopy, planMove, planShift, topmostAt,
+  enclosed, frameAround, isEverything, keepInReach, moving, planAll, planChange, planCopy, resizing, topmostAt, turning,
+  type Change,
 } from "../core/arrange";
+import { cornersOf, frameFor, gripsOf, isInside, type Frame, type Grip, type Resize } from "../core/frame";
 import { DELETE, setOp, type Patch } from "../core/patch";
+import { apply, IDENTITY, rotation, stretching, translation, type Matrix } from "../core/placement";
 import { isErase, type PreparedOp } from "../core/prepare";
 import { boundsOf } from "../core/rect";
 import { buildStack } from "../core/stack";
@@ -11,6 +14,13 @@ import type { Items } from "../tools/tool";
 import { view } from "../ui/state.svelte";
 import type { LayerView } from "./layer-view";
 import type { PaintStore } from "./store";
+
+/** How close to a handle you have to click, in screen pixels. */
+const GRIP_REACH = 8;
+/** Up to this many things are redrawn while being resized. More are shown stretched until they are put down. */
+const REDRAW_LIMIT = 30;
+const ORANGE = 0xffa726;
+const CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 
 /** What the arranger needs from the painter. */
 export interface ArrangerHost {
@@ -35,7 +45,10 @@ interface Carried {
   items: PreparedOp[];
   ids: ReadonlySet<string>;
   /** Their own picture, floating above the layer. A whole layer needs none: its own picture moves. */
-  float: LayerView | null;
+  float: { view: LayerView; meta: LayerMeta; ops: ReadonlyMap<string, Op> } | null;
+  /** What happens to them when they are put down, and what that looks like. */
+  change: Change | null;
+  matrix: Matrix;
 }
 
 /** Does what the Move tool asks for: finds things on the paint layers, carries them and puts them down. */
@@ -44,7 +57,7 @@ export class Arranger implements Items {
   #marks: PIXI.Graphics | null = null;
   #drawn: { ids: ReadonlySet<string>; box?: Rect | undefined } = { ids: new Set() };
   #hovered: { layer: string; id: string } | null = null;
-  #by: Point = { x: 0, y: 0 };
+  #frame = 0;
 
   constructor(private readonly host: ArrangerHost) {}
 
@@ -54,10 +67,11 @@ export class Arranger implements Items {
   }
 
   close(): void {
-    this.#carried?.float?.destroy();
+    cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
+    this.#carried?.float?.view.destroy();
     this.#carried = this.#marks = this.#hovered = null;
     this.#drawn = { ids: new Set() };
-    this.#by = { x: 0, y: 0 };
   }
 
   get gridSize(): number {
@@ -109,8 +123,23 @@ export class Arranger implements Items {
     return new Set([...ids].filter((id) => doc!.ops[layer]?.[id]));
   }
 
-  frames(ids: ReadonlySet<string>): Rect[] {
-    return this.#find(ids).map(frameOf);
+  frame(ids: ReadonlySet<string>): Frame | null {
+    return frameFor(this.#find(ids));
+  }
+
+  holds(ids: ReadonlySet<string>, point: Point): boolean {
+    return this.#find(ids).some((item) => isInside(frameFor([item])!, point));
+  }
+
+  grip(ids: ReadonlySet<string>, point: Point): Grip | null {
+    const frame = this.frame(ids);
+    if (!frame) return null;
+    const pixel = 1 / this.host.zoom;
+    const near = gripsOf(frame, pixel)
+      .map(({ grip, at }) => ({ grip, distance: Math.hypot(at.x - point.x, at.y - point.y) }))
+      .filter(({ distance }) => distance <= GRIP_REACH * pixel)
+      .sort((a, b) => a.distance - b.distance);
+    return near[0]?.grip ?? null;
   }
 
   corner(ids: ReadonlySet<string>): Point | null {
@@ -126,10 +155,10 @@ export class Arranger implements Items {
     this.redraw();
   }
 
-  hover(item: { layer: string; id: string } | null): void {
+  hover(item: { layer: string; id: string } | null, on?: { grip: Grip; angle: number }): void {
+    this.host.setCursor(on ? cursorFor(on.grip, on.angle) : item ? "move" : "crosshair");
     if (item?.id === this.#hovered?.id) return;
     this.#hovered = item;
-    this.host.setCursor(item ? "move" : "crosshair");
     this.redraw();
   }
 
@@ -139,44 +168,70 @@ export class Arranger implements Items {
     if (!marks || marks.destroyed) return;
     marks.clear();
     const pixel = 1 / this.host.zoom;
-    const { x: dx, y: dy } = this.#by;
-    const frame = ({ x, y, w, h }: Rect, color: number, alpha: number) => {
-      marks.lineStyle(3 * pixel, 0x000000, alpha * 0.6).drawRect(x, y, w, h);
-      marks.lineStyle(pixel, color, alpha).drawRect(x, y, w, h);
+    const outline = (corners: Point[], color: number, alpha = 1) => {
+      const flat = corners.flatMap(({ x, y }) => [x, y]);
+      marks.lineStyle(3 * pixel, 0x000000, alpha * 0.6).drawPolygon(flat);
+      marks.lineStyle(pixel, color, alpha).drawPolygon(flat);
     };
     const { ids, box } = this.#drawn;
     const hovered = this.#hovered;
     if (hovered && !ids.has(hovered.id) && !this.#carried) {
       const op = this.host.viewOf(hovered.layer)?.surface.ops.find((o) => o.id === hovered.id);
-      if (op) frame(frameOf(op), 0xffffff, 0.7);
+      if (op) outline(cornersOf(frameFor([op])!), 0xffffff, 0.7);
     }
-    const frames = this.frames(ids);
-    // Hundreds of frames tell you less than one around them all.
-    const around = frames.length > 100 ? frameAround(this.#find(ids)) : null;
-    for (const f of around ? [around] : frames) frame({ ...f, x: f.x + dx, y: f.y + dy }, 0xffa726, 1);
-    if (box) frame(box, 0xffffff, 0.9);
+
+    const items = this.#find(ids);
+    const frame = frameFor(items);
+    if (frame) {
+      const matrix = this.#carried?.matrix ?? IDENTITY;
+      const place = (corners: Point[]) => corners.map((p) => apply(matrix, p));
+      // Hundreds of frames tell you less than one around them all.
+      if (items.length <= 100) for (const item of items) outline(place(cornersOf(frameFor([item])!)), ORANGE);
+      if (items.length > 1) outline(place(cornersOf(frame, 6 * pixel)), ORANGE, 0.6);
+      if (!this.#carried && !box) this.#drawGrips(marks, frame, pixel);
+    }
+    if (box) outline(cornersOf({ angle: 0, box, margin: 0 }), 0xffffff, 0.9);
+  }
+
+  #drawGrips(marks: PIXI.Graphics, frame: Frame, pixel: number): void {
+    const grips = gripsOf(frame, pixel);
+    const [topLeft, topRight] = cornersOf(frame);
+    marks.lineStyle(pixel, 0x000000, 0.8);
+    for (const { grip, at } of grips) {
+      if (grip.kind === "resize") {
+        const side = 4 * pixel;
+        const square = [[-side, -side], [side, -side], [side, side], [-side, side]];
+        const [cos, sin] = [Math.cos(frame.angle), Math.sin(frame.angle)];
+        marks.beginFill(0xffffff).drawPolygon(square.flatMap(([x, y]) => [at.x + x! * cos - y! * sin, at.y + x! * sin + y! * cos])).endFill();
+      } else {
+        const top = { x: (topLeft!.x + topRight!.x) / 2, y: (topLeft!.y + topRight!.y) / 2 };
+        marks.lineStyle(pixel, ORANGE).moveTo(top.x, top.y).lineTo(at.x, at.y);
+        marks.lineStyle(pixel, 0x000000, 0.8).beginFill(ORANGE).drawCircle(at.x, at.y, 5 * pixel).endFill();
+      }
+    }
   }
 
   /* ---------------------------------------- Carrying ---------------------------------------- */
 
-  lift(ids: ReadonlySet<string>, { copy, whole: all }: { copy: boolean; whole: boolean }): boolean {
+  lift(ids: ReadonlySet<string>, { copy = false, whole: all = false }: { copy?: boolean; whole?: boolean } = {}): boolean {
     const meta = this.host.editable();
     const layer = view.selected;
     const surface = layer ? this.host.viewOf(layer)?.surface : undefined;
     if (!meta || !layer || !surface) return false;
-    const whole = all || (!copy && isEverything(surface.ops, ids));
+    // Moving the layer's own picture costs nothing, but a few things deserve to be redrawn properly.
+    const whole = all || (!copy && ids.size > REDRAW_LIMIT && isEverything(surface.ops, ids));
     const items = whole ? [...surface.ops] : surface.ops.filter((o) => ids.has(o.id) && !isErase(o.op));
     if (!items.length) return false;
 
-    let float: LayerView | null = null;
+    let float: Carried["float"] = null;
     if (!whole) {
       // Planning a move to nowhere gives each thing its eraser marks, so it looks in the air as it did before.
-      const ops = planMove(surface.ops, ids, 0, 0, () => 0);
+      const ops = planChange(surface.ops, ids, (op) => op, () => 0);
       items.forEach((o, i) => ops.set(o.id, { ...ops.get(o.id)!, t: i }));
-      float = this.host.createFloat();
-      float.sync({ ...meta, sort: meta.sort + 0.5 }, Object.fromEntries(ops), canvas.scene!.foregroundElevation as number);
+      float = { view: this.host.createFloat(), meta: { ...meta, sort: meta.sort + 0.5 }, ops };
     }
-    this.#carried = { layer, copy, whole, items, ids: new Set(items.map((o) => o.id)), float };
+    this.#carried = { layer, copy, whole, items, ids: new Set(items.map((o) => o.id)), float, change: null, matrix: IDENTITY };
+    this.#drawFloat();
     this.#hovered = null;
     this.host.redraw();
     return true;
@@ -185,20 +240,61 @@ export class Arranger implements Items {
   carry(by: Point): Point {
     const carried = this.#carried;
     if (!carried) return by;
-    this.#by = this.#clamp(carried.items, by);
-    (carried.float ?? this.host.viewOf(carried.layer))?.offset(this.#by.x, this.#by.y);
-    this.redraw();
-    return this.#by;
+    const { x, y } = this.#clamp(carried.items, by);
+    this.#show(x || y ? moving(x, y) : null, translation(x, y));
+    return { x, y };
   }
 
-  drop(by: Point): string[] {
+  turn(pivot: Point, angle: number): void {
+    this.#show(Math.abs(angle) > 1e-6 ? turning(pivot, angle) : null, rotation(pivot, angle));
+  }
+
+  resize({ anchor, sx, sy }: Resize, angle: number): void {
+    const change = sx !== 1 || sy !== 1 ? resizing(anchor, sx, sy, angle) : null;
+    this.#show(change, stretching(anchor, sx, sy, angle), true);
+  }
+
+  /**
+   * Show what a change would do.
+   * @param redraw  The picture itself changes too, so stretching the current one only gives an impression of it.
+   */
+  #show(change: Change | null, matrix: Matrix, redraw = false): void {
+    const carried = this.#carried;
+    if (!carried) return;
+    Object.assign(carried, { change, matrix });
+    if (redraw && carried.float && carried.items.length <= REDRAW_LIMIT) {
+      this.#frame ||= requestAnimationFrame(() => this.#drawFloat());
+    } else (carried.float?.view ?? this.host.viewOf(carried.layer))?.transform(matrix);
+    this.redraw();
+  }
+
+  /** Draw the floating things as they would be, at most once per frame. */
+  #drawFloat(): void {
+    this.#frame = 0;
+    const { float, change } = this.#carried ?? {};
+    if (!float) return;
+    const ops = [...float.ops].map(([id, op]) => [id, change ? change(op) : op]);
+    float.view.sync(float.meta, Object.fromEntries(ops), canvas.scene!.foregroundElevation as number);
+  }
+
+  /** End carrying, whatever comes of it. */
+  #letGo(): Carried | null {
+    const carried = this.#carried;
+    cancelAnimationFrame(this.#frame);
+    this.#frame = 0;
+    this.#carried = null;
+    if (carried?.whole) this.host.viewOf(carried.layer)?.transform(IDENTITY);
+    return carried;
+  }
+
+  drop(): string[] {
     const carried = this.#carried;
     const { store } = this.host;
     if (!carried || !store) return [];
-    const { layer, whole, copy, float } = carried;
+    const { layer, whole, copy, change } = carried;
     const ids = this.existing(carried.ids);
-    // A copy exactly on top of the original would only be a trap.
-    if (!ids.size || (!by.x && !by.y)) {
+    // Without a change, a copy would lie exactly on top of the original. That would only be a trap.
+    if (!ids.size || !change) {
       this.release();
       return [...ids];
     }
@@ -208,42 +304,46 @@ export class Arranger implements Items {
     const lifted = copy || whole ? [] : carried.items.filter((o) => ids.has(o.id));
     const ops = [...now, ...lifted].sort(byOrder);
     const time = store.clock(layer);
-    const plan = whole
-      ? planShift(ops, by.x, by.y)
-      : copy
-        ? planCopy(ops, ids, by.x, by.y, time, () => foundry.utils.randomID())
-        : planMove(ops, ids, by.x, by.y, time);
+    const plan = copy
+      ? planCopy(ops, ids, change, time, () => foundry.utils.randomID())
+      : whole || isEverything(ops, ids)
+        ? planAll(ops, change)
+        : planChange(ops, ids, change, time);
 
     // All in one go, so that nothing flickers: the layer takes the things back as the floating picture goes.
-    this.#carried = null;
-    this.#by = { x: 0, y: 0 };
-    if (whole) this.host.viewOf(layer)?.offset(0, 0);
+    this.#letGo();
     this.#commit(layer, plan);
-    float?.destroy();
+    carried.float?.view.destroy();
     return [...plan.keys()];
   }
 
   release(): void {
-    const carried = this.#carried;
+    const carried = this.#letGo();
     if (!carried) return;
-    this.#carried = null;
-    this.#by = { x: 0, y: 0 };
-    if (carried.whole) this.host.viewOf(carried.layer)?.offset(0, 0);
     this.host.redraw();
-    carried.float?.destroy();
+    carried.float?.view.destroy();
   }
 
   /* ---------------------------------------- In one step ---------------------------------------- */
 
   nudge(ids: ReadonlySet<string>, by: Point): void {
+    const { x, y } = this.#clamp(this.#find(ids), by);
+    if (x || y) this.#changeNow("nudge", ids, moving(x, y));
+  }
+
+  turnBy(ids: ReadonlySet<string>, angle: number): void {
+    const frame = this.frame(ids);
+    if (frame) this.#changeNow("turn", ids, turning(frame.pivot, angle));
+  }
+
+  /** Doing the same thing several times in a row is one undo step. */
+  #changeNow(name: string, ids: ReadonlySet<string>, change: Change): void {
     const { store } = this.host;
     const layer = view.selected;
     if (!store || !layer || !this.editable()) return;
-    const { x, y } = this.#clamp(this.#find(ids), by);
-    if (!x && !y) return;
     const ops = this.#ops();
-    const plan = isEverything(ops, ids) ? planShift(ops, x, y) : planMove(ops, ids, x, y, store.clock(layer));
-    this.#commit(layer, plan, `nudge ${layer} ${[...plan.keys()].join()}`);
+    const plan = isEverything(ops, ids) ? planAll(ops, change) : planChange(ops, ids, change, store.clock(layer));
+    this.#commit(layer, plan, `${name} ${layer} ${[...plan.keys()].join()}`);
   }
 
   duplicate(ids: ReadonlySet<string>, by: Point): string[] {
@@ -251,7 +351,7 @@ export class Arranger implements Items {
     const layer = view.selected;
     if (!store || !layer || !this.editable()) return [...ids];
     const { x, y } = this.#clamp(this.#find(ids), by);
-    const plan = planCopy(this.#ops(), ids, x, y, store.clock(layer), () => foundry.utils.randomID());
+    const plan = planCopy(this.#ops(), ids, moving(x, y), store.clock(layer), () => foundry.utils.randomID());
     this.#commit(layer, plan);
     return [...plan.keys()];
   }
@@ -281,4 +381,11 @@ export class Arranger implements Items {
     const frame = frameAround(items);
     return frame ? keepInReach(frame, this.host.limits, this.gridSize / 4, by) : by;
   }
+}
+
+/** The resize cursor that points the way a handle goes, also when its box is turned. */
+function cursorFor(grip: Grip, angle: number): string {
+  if (grip.kind === "turn") return "grab";
+  const direction = Math.round((Math.atan2(grip.hy, grip.hx) + angle) / (Math.PI / 4));
+  return CURSORS[((direction % 4) + 4) % 4]!;
 }

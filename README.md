@@ -23,7 +23,7 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 | V | Move |
 | B, E | Brush, eraser |
 | L, R, O, P, F | Line, rectangle, ellipse, polygon, freeform area |
-| `[` `]` or Shift+wheel | Size |
+| `[` `]` or Shift+wheel | Size, or turn what is selected with the Move tool |
 | Shift+click (brush, eraser) | Straight line from the last stroke |
 | Alt, Shift (line, rectangle, ellipse) | Keep proportions or angle, ignore the grid |
 | Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
@@ -38,13 +38,17 @@ The keys only work while painting, and you can change them in Foundry's Configur
 | Shift+click, Shift+drag a box | Select several things on a layer |
 | Alt+drag, Ctrl+D | Copy |
 | Ctrl+drag | Move the whole layer |
+| White handles | Resize. Alt keeps the proportions |
+| Orange handle | Turn, in steps of 15°. Shift turns freely |
 | Arrow keys, with Shift | One square, a tenth of a square |
-| Hold Shift while dragging | Ignore the grid |
+| Hold Shift while dragging | Ignore the grid and the steps |
 | Delete, Ctrl+A, Escape | Remove, select all, let go |
+
+A room that is resized shows more floor instead of bigger slabs, and its outline keeps its width. Things drawn by hand get thicker or thinner lines along with their size.
 
 Marks made with the eraser go along with the thing they are on. Walls don't: they are separate from the paint.
 
-**Layers.** Drag a layer above or below Tiles, Tokens and the rest. The eye hides it for everyone, the people icon makes it GM-only, and a double click renames it.
+**Layers.** Drag a layer above or below Tiles, Tokens and the rest. The eye hides it for everyone, the people icon makes it GM-only, and a double click lets you change its name and give it a color.
 
 **A room with walls in one drag.** Pick the rectangle, tick *Build walls* and drag.
 
@@ -56,6 +60,8 @@ Marks made with the eraser go along with the thing they are on. Walls don't: the
 - GM-only layers are not drawn for players, but the data does reach their browser, as with hidden tokens. Someone who opens the developer tools could find it.
 - "Above tokens" sits at the scene's foreground elevation, so a token flying higher than that is drawn over it.
 - Tiles made from layers are saved in `worlds/<world>/express-painter`.
+
+What comes next, and what the module can't do yet, is in the [roadmap](ROADMAP.md).
 
 ## Development
 

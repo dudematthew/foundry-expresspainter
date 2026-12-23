@@ -15,6 +15,9 @@
     background: "fa-map",
   };
 
+  /** Bright enough for a dark panel and dark enough for a light one. */
+  const COLORS = ["", "#d9534f", "#e08a2e", "#c9a81e", "#5a9e4b", "#2f9e9e", "#4a86d8", "#9566cf", "#c95a9a"];
+
   let dragged: string | null = $state(null);
   let over: { id: string; side: "above" | "below" } | null = $state(null);
   let renaming: string | null = $state(null);
@@ -37,6 +40,16 @@
     event.preventDefault();
     painter.moveLayer(dragged, over.id, over.side);
     dragged = over = null;
+  }
+
+  /** Leaving the name field for one of the colors next to it isn't leaving. */
+  function leave(event: FocusEvent & { currentTarget: HTMLElement }, id: string): void {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    rename(id, event.currentTarget.querySelector("input")?.value ?? "");
+  }
+
+  function recolor(id: string, color: string, now: string): void {
+    if (color !== now) painter.setLayer(id, "color", color);
   }
 
   function rename(id: string, name: string): void {
@@ -92,19 +105,30 @@
           <i class="fa-solid {FIXED_ICONS[row.id]}" inert></i>{t(`Fixed.${row.id}`)}
         </li>
       {:else}
-        <li data-drop={markOf(row.id)} class={["paint", { selected: row.id === view.selected, unseen: !row.meta.visible, dragged: row.id === dragged }]}
+        <li data-drop={markOf(row.id)} style:--label={row.meta.color || null}
+          class={["paint", { selected: row.id === view.selected, unseen: !row.meta.visible, labelled: !!row.meta.color, dragged: row.id === dragged }]}
           draggable={renaming !== row.id}
           ondragstart={(e) => { dragged = row.id; e.dataTransfer?.setData("text/plain", row.meta.name); }}
           ondragend={() => (dragged = over = null)} ondragover={(e) => dragOver(e, row.id)} ondrop={drop}>
           {@render toggle(row.id, row.meta, "visible", "fa-eye", "fa-eye-slash")}
           {#if renaming === row.id}
-            <input type="text" value={row.meta.name} aria-label={t("Layer.rename")} {@attach focus}
-              onblur={(e) => rename(row.id, e.currentTarget.value)}
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <div class="edit" role="group" aria-label={t("Layer.edit")} onfocusout={(e) => leave(e, row.id)}
               onkeydown={(e) => {
                 e.stopPropagation();
-                if (e.key === "Enter") rename(row.id, e.currentTarget.value);
                 if (e.key === "Escape") renaming = null;
-              }} />
+              }}>
+              <input type="text" value={row.meta.name} aria-label={t("Layer.rename")} {@attach focus}
+                onkeydown={(e) => { if (e.key === "Enter") rename(row.id, e.currentTarget.value); }} />
+              <div class="colors" role="radiogroup" aria-label={t("Layer.color")}>
+                {#each COLORS as color (color)}
+                  <button type="button" role="radio" aria-checked={(row.meta.color ?? "") === color}
+                    aria-label={t(`Color.${COLORS.indexOf(color)}`)} data-tooltip={t(`Color.${COLORS.indexOf(color)}`)}
+                    class={{ none: !color }} style:background={color || null}
+                    onclick={() => recolor(row.id, color, row.meta.color ?? "")}></button>
+                {/each}
+              </div>
+            </div>
           {:else}
             <div class="name" role="button" tabindex="0" aria-pressed={row.id === view.selected}
               data-tooltip={t("Layer.nameHint")} onclick={() => painter.select(row.id)}
@@ -177,6 +201,42 @@
     background: var(--color-warm-2);
     color: var(--color-light-1);
   }
+  .labelled {
+    background: color-mix(in srgb, var(--label) 22%, transparent);
+    box-shadow: inset 4px 0 var(--label);
+    padding-left: 6px;
+  }
+  .labelled:hover {
+    background: color-mix(in srgb, var(--label) 34%, transparent);
+  }
+  .edit {
+    flex: 1;
+    min-width: 0;
+    padding: 4px 0;
+  }
+  .colors {
+    display: flex;
+    gap: 4px;
+    margin-top: 5px;
+  }
+  .colors button {
+    flex: none;
+    width: 14px;
+    min-width: 0;
+    height: 14px;
+    min-height: 0;
+    padding: 0;
+    border: 1px solid rgb(0 0 0 / 0.5);
+    border-radius: 50%;
+    box-shadow: none;
+  }
+  .colors .none {
+    background: linear-gradient(to top right, transparent 44%, #d9534f 44% 56%, transparent 56%), #fff;
+  }
+  .colors [aria-checked="true"] {
+    outline: 2px solid var(--color-light-1);
+    outline-offset: 1px;
+  }
   .fixed {
     gap: 6px;
     padding: 3px 8px;
@@ -220,8 +280,7 @@
     outline: 1px solid var(--color-warm-1);
   }
   li input {
-    flex: 1;
-    min-width: 0;
+    width: 100%;
     height: 24px;
   }
   .action {

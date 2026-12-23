@@ -29,10 +29,11 @@ interface BaseOp {
   soft: number;
   /** Points relative to the scene's top-left corner, see codec.ts. */
   pts: string;
-  /** How far it has been moved since it was drawn. Texture and grain move along with it. */
+  /** How it was moved and turned since it was drawn, see placement.ts. Texture and grain go along with it. */
   dx?: number;
   dy?: number;
-  /** Eraser marks it took along when it was moved, relative to where it was drawn. */
+  r?: number;
+  /** Eraser marks it took along when it was moved, as seen from where it was drawn. */
   cuts?: StrokeOp[];
 }
 
@@ -71,6 +72,8 @@ export interface LayerMeta {
   /** Only GMs see this layer. */
   gm: boolean;
   locked: boolean;
+  /** A colour to tell layers apart in the panel. It has nothing to do with the paint. */
+  color?: string;
 }
 
 /** What is stored in the scene's flags. */

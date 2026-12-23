@@ -1,5 +1,5 @@
 import { TOOLS } from "../tools";
-import { rememberOptions, stepSize, type ToolName, type ToolOptions } from "../ui/state.svelte";
+import { rememberOptions, type ToolName, type ToolOptions } from "../ui/state.svelte";
 import { LAYER_NAME, MODULE_ID } from "./constants";
 import { PaintLayer } from "./paint-layer";
 
@@ -57,8 +57,8 @@ export function registerKeybindings(): void {
       { name: key(`Tool.${tool}`) },
     );
   }
-  register("smaller", [{ key: "BracketLeft" }], () => stepSize(-1), { repeat: true });
-  register("larger", [{ key: "BracketRight" }], () => stepSize(1), { repeat: true });
+  register("smaller", [{ key: "BracketLeft" }], ({ painter }) => painter.resize(-1), { repeat: true });
+  register("larger", [{ key: "BracketRight" }], ({ painter }) => painter.resize(1), { repeat: true });
   register(
     "redo",
     [{ key: "KeyZ", modifiers: [CONTROL, SHIFT] }, { key: "KeyY", modifiers: [CONTROL] }],

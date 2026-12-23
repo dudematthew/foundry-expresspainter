@@ -1,4 +1,4 @@
-import { contains } from "../core/arrange";
+import { heldBy, resizeTo, type Frame, type Grip } from "../core/frame";
 import type { Point, Rect } from "../core/types";
 import type { Easel, Tool, ToolEvent } from "./tool";
 
@@ -6,12 +6,15 @@ import type { Easel, Tool, ToolEvent } from "./tool";
 const THRESHOLD = 4;
 /** How close to a thin line you have to click, in screen pixels. */
 const REACH = 5;
+/** Turning snaps to this, as in Foundry. */
+const STEP = Math.PI / 12;
 
 type Press =
   | { kind: "box"; start: Point; keep: ReadonlySet<string>; open: boolean; click: () => void }
-  | { kind: "move"; start: Point; corner: Point; lifted: boolean; copy: boolean; whole: boolean; by: Point; click: () => void };
+  | { kind: "move"; start: Point; corner: Point; lifted: boolean; copy: boolean; whole: boolean; click: () => void }
+  | { kind: "grip"; start: Point; grip: Grip; frame: Frame; lifted: boolean; click: () => void };
 
-/** Picks things up and puts them somewhere else: click, box, drag. */
+/** Picks things up and puts them somewhere else, turned or in another size: click, box, drag, handles. */
 export class MoveTool implements Tool {
   #ids: ReadonlySet<string> = new Set();
   #press: Press | null = null;
@@ -37,9 +40,15 @@ export class MoveTool implements Tool {
       return;
     }
 
+    const grip = items.grip(this.#ids, start);
+    const frame = grip && items.frame(this.#ids);
+    if (grip && frame) {
+      this.#press = { kind: "grip", start, grip, frame, lifted: false, click: () => {} };
+      return;
+    }
+
     const hit = items.pick(start, REACH / this.easel.zoom);
-    const inFrame = () => items.frames(this.#ids).some((frame) => contains(frame, start));
-    if (!hit && !inFrame()) {
+    if (!hit && !items.holds(this.#ids, start)) {
       if (!shift) this.#choose([]);
       this.#press = this.#box(start);
       return;
@@ -65,7 +74,7 @@ export class MoveTool implements Tool {
     this.#press = this.#move(start, corner, { copy: alt, whole: false }, click);
   }
 
-  drag({ points, shift }: ToolEvent): void {
+  drag({ points, shift, alt }: ToolEvent): void {
     const press = this.#press;
     if (!press) return;
     const { items, options, zoom } = this.easel;
@@ -81,18 +90,45 @@ export class MoveTool implements Tool {
     }
     if (!press.lifted) {
       if (!far) return;
-      if (!items.lift(this.#ids, press)) return this.cancel();
+      if (!items.lift(this.#ids, press.kind === "move" ? press : {})) return this.cancel();
       press.lifted = true;
     }
+    if (press.kind === "grip") return this.#pull(press, at, options.snap && !shift, alt);
     const to = { x: press.corner.x + at.x - press.start.x, y: press.corner.y + at.y - press.start.y };
     const { x, y } = options.snap && !shift ? this.easel.snap(to, true) : to;
-    press.by = items.carry({ x: x - press.corner.x, y: y - press.corner.y });
-    this.easel.measure({ width: Math.hypot(press.by.x, press.by.y) }, at);
+    const by = items.carry({ x: x - press.corner.x, y: y - press.corner.y });
+    this.easel.measure({ width: Math.hypot(by.x, by.y) }, at);
+  }
+
+  /** Drag a handle. */
+  #pull({ start, grip, frame }: Press & { kind: "grip" }, at: Point, snap: boolean, even: boolean): void {
+    const { items } = this.easel;
+    if (grip.kind === "turn") {
+      const { pivot, angle } = frame;
+      const direction = (p: Point) => Math.atan2(p.y - pivot.y, p.x - pivot.x);
+      let to = angle + direction(at) - direction(start);
+      if (snap) to = Math.round(to / STEP) * STEP;
+      items.turn(pivot, to - angle);
+      this.easel.measure({ angle: to }, at);
+      return;
+    }
+    const held = heldBy(frame, grip);
+    const goal = { x: held.x + at.x - start.x, y: held.y + at.y - start.y };
+    // The grid is of no use to something that is askew.
+    const straight = Math.abs(Math.sin(2 * frame.angle)) < 1e-4;
+    const to = snap && straight ? this.easel.snap(goal, true) : goal;
+    const by = resizeTo(frame, grip, to, even, items.gridSize * 200);
+    items.resize(by, frame.angle);
+    this.easel.measure({ width: frame.box.w * by.sx, height: frame.box.h * by.sy }, at);
   }
 
   hover({ points }: ToolEvent): void {
+    if (this.busy) return;
     const { items } = this.easel;
-    if (!this.busy) items.hover(items.pick(points.at(-1)!, REACH / this.easel.zoom));
+    const at = points.at(-1)!;
+    const grip = items.grip(this.#ids, at);
+    if (grip) items.hover(null, { grip, angle: items.frame(this.#ids)?.angle ?? 0 });
+    else items.hover(items.pick(at, REACH / this.easel.zoom));
   }
 
   up(event: ToolEvent): void {
@@ -104,8 +140,8 @@ export class MoveTool implements Tool {
     if (press.kind === "box" ? !press.open : !press.lifted) press.click();
     else if (press.kind === "box") this.#choose([...this.#ids]);
     else {
-      const ids = this.easel.items.drop(press.by);
-      if (press.copy) this.#choose(ids);
+      const ids = this.easel.items.drop();
+      if (press.kind === "move" && press.copy) this.#choose(ids);
     }
   }
 
@@ -116,6 +152,13 @@ export class MoveTool implements Tool {
     const { items, options } = this.easel;
     const step = options.snap && !fine ? items.gridSize : items.gridSize / 10;
     items.nudge(this.#ids, { x: x * step, y: y * step });
+    return true;
+  }
+
+  turn(direction: number): boolean {
+    if (this.busy) return true;
+    if (!this.selected) return false;
+    this.easel.items.turnBy(this.#ids, direction * STEP);
     return true;
   }
 
@@ -145,7 +188,7 @@ export class MoveTool implements Tool {
   }
 
   cancel(): void {
-    const lifted = this.#press?.kind === "move" && this.#press.lifted;
+    const lifted = this.#press && this.#press.kind !== "box" && this.#press.lifted;
     this.#press = null;
     this.#ids = new Set();
     if (lifted) {
@@ -161,7 +204,7 @@ export class MoveTool implements Tool {
   }
 
   #move(start: Point, corner: Point, how: { copy: boolean; whole: boolean }, click = () => {}): Press {
-    return { kind: "move", start, corner, lifted: false, by: { x: 0, y: 0 }, click, ...how };
+    return { kind: "move", start, corner, lifted: false, click, ...how };
   }
 
   #choose(ids: Iterable<string>): void {

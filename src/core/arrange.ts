@@ -1,18 +1,23 @@
+import { decodePoints, encodePoints } from "./codec";
 import { scratchContext } from "./materials";
-import { isErase, shifted, type PreparedOp } from "./prepare";
-import { boundsOf, intersects, pad, segmentHits, union } from "./rect";
+import {
+  apply, placementOf, put, rotation, round, seenFrom, stretching, toLocal, toWorld, within, type Placement,
+} from "./placement";
+import { isErase, prepareOp, type PreparedOp } from "./prepare";
+import { boundsOf, inPolygon, intersects, pad, segmentHits, union } from "./rect";
 import type { Op, Point, Rect, StrokeOp } from "./types";
 
-/** Moving, copying and finding single things on a layer. */
+/** Finding, moving, turning, resizing and copying single things on a layer. */
 
 let probe: CanvasRenderingContext2D | undefined;
 
 /** Is there paint of this op at a point, or within `reach` of it? */
 export function covers(prepared: PreparedOp, point: Point, reach: number): boolean {
-  const { op, bounds, path, cuts, dx, dy, render, lineWidth } = prepared;
+  const { op, bounds, cuts, render, lineWidth } = prepared;
   if (!contains(pad(bounds, reach), point)) return false;
-  const p = { x: point.x - dx, y: point.y - dy };
+  const p = toLocal(point, prepared);
   if (cuts.some((cut) => covers(cut, p, 0))) return false;
+  const path = prepared.path();
   const ctx = (probe ??= scratchContext(1, 1));
   ctx.lineCap = ctx.lineJoin = "round";
   const near = (width: number) => {
@@ -34,7 +39,8 @@ export function topmostAt(ops: readonly PreparedOp[], point: Point, reach: numbe
   return null;
 }
 
-const halfWidth = ({ op, blur }: PreparedOp): number =>
+/** How far something visibly reaches from its line. */
+export const halfWidth = ({ op, blur }: PreparedOp): number =>
   (op.k === "stroke" ? op.size / 2 : op.line ? op.width / 2 : 0) + blur;
 
 /** The rectangle around what you can see of something. */
@@ -68,47 +74,83 @@ export function erases(eraser: PreparedOp, target: PreparedOp): boolean {
   });
 }
 
+/** Something done to a thing: moving, turning or resizing it. Always gives a new op. */
+export type Change = <T extends Op>(op: T) => T;
+
+export const moving =
+  (x: number, y: number): Change =>
+  (op) => {
+    const { dx, dy, r } = placementOf(op);
+    return put(op, { dx: dx + x, dy: dy + y, r });
+  };
+
+export const turning =
+  (center: Point, angle: number): Change =>
+  (op) => {
+    const at = placementOf(op);
+    const { x, y } = apply(rotation(center, angle), { x: at.dx, y: at.dy });
+    return put(op, { dx: x, dy: y, r: at.r + angle });
+  };
+
 /**
- * Work out what a move does to a layer.
+ * Resizing changes the geometry itself and leaves the placement alone. So a floor that gets bigger shows more
+ * slabs instead of bigger ones, still lined up with the grid, and an outline keeps its width. Freehand lines do
+ * scale, or a small tree would turn into a blob. Rectangles and ellipses can only be stretched along their own
+ * axes, see `Frame.even`.
+ */
+export const resizing =
+  (anchor: Point, sx: number, sy: number, angle: number): Change =>
+  (op) => {
+    const matrix = stretching(anchor, sx, sy, angle);
+    const grow = <S extends Op>(op: S, from: Placement, to: Placement): S => {
+      const pts = encodePoints(decodePoints(op.pts).map((p) => toLocal(apply(matrix, toWorld(p, from)), to)));
+      return { ...op, pts, ...(op.k === "stroke" && { size: round(op.size * Math.sqrt(sx * sy), 100) }) };
+    };
+    const at = placementOf(op);
+    const cuts = op.cuts?.map((cut) => put(grow(cut, within(at, placementOf(cut)), at), { dx: 0, dy: 0, r: 0 }));
+    return { ...grow(op, at, at), ...(cuts && { cuts }) };
+  };
+
+/**
+ * Work out what a change to some things does to their layer.
  *
  * An eraser stroke removes paint from everything drawn before it, wherever that is. So a thing that moves takes
  * along the marks made on it, and comes to the top if it would otherwise end up under an old eraser stroke and
  * vanish. In all other cases the order of things stays as it was.
  */
-export function planMove(
+export function planChange(
   ops: readonly PreparedOp[],
   ids: ReadonlySet<string>,
-  dx: number,
-  dy: number,
+  change: Change,
   nextTime: () => number,
 ): Map<string, Op> {
-  const moved = pickUp(ops, ids).map(({ item, op, later }) => {
-    const there = shifted(item, dx, dy);
-    return { id: item.id, op: place(op, dx, dy), hidden: later.some((eraser) => erases(eraser, there)) };
+  const changed = pickUp(ops, ids).map(({ item, op, later }) => {
+    const next = change(op);
+    const there = later.length ? prepareOp(item.id, next) : null;
+    return { id: item.id, op: next, hidden: !!there && later.some((eraser) => erases(eraser, there)) };
   });
-  const raise = moved.some((m) => m.hidden);
-  return new Map(moved.map(({ id, op }) => [id, raise ? { ...op, t: nextTime() } : op]));
+  const raise = changed.some((c) => c.hidden);
+  return new Map(changed.map(({ id, op }) => [id, raise ? { ...op, t: nextTime() } : op]));
 }
 
 /** Copies come out on top, in the same order as the originals. */
 export function planCopy(
   ops: readonly PreparedOp[],
   ids: ReadonlySet<string>,
-  dx: number,
-  dy: number,
+  change: Change,
   nextTime: () => number,
   newId: () => string,
 ): Map<string, Op> {
-  return new Map(pickUp(ops, ids).map(({ op }) => [newId(), { ...place(op, dx, dy), t: nextTime() }]));
+  return new Map(pickUp(ops, ids).map(({ op }) => [newId(), { ...change(op), t: nextTime() }]));
 }
 
 /** Is this all there is? Then its eraser strokes can simply come along, with nothing left to look after. */
 export const isEverything = (ops: readonly PreparedOp[], ids: ReadonlySet<string>): boolean =>
   ops.every((o) => ids.has(o.id) || isErase(o.op));
 
-/** Move everything on a layer, eraser strokes included. Nothing changes but the place. */
-export const planShift = (ops: readonly PreparedOp[], dx: number, dy: number): Map<string, Op> =>
-  new Map(ops.map(({ id, op }) => [id, place(op, dx, dy)]));
+/** Change everything on a layer, eraser strokes included. The order stays as it is. */
+export const planAll = (ops: readonly PreparedOp[], change: Change): Map<string, Op> =>
+  new Map(ops.map(({ id, op }) => [id, change(op)]));
 
 /** Keep at least a corner of something in reach, so nothing can be lost beyond the edge of the map. */
 export function keepInReach(frame: Rect, limits: Rect, margin: number, by: Point): Point {
@@ -126,18 +168,11 @@ function pickUp(ops: readonly PreparedOp[], ids: ReadonlySet<string>) {
     const later = ops.slice(index + 1).filter((o) => isErase(o.op));
     const marks = later
       .filter((eraser) => erases(eraser, item))
-      .map((eraser) => place(eraser.op as StrokeOp, -item.dx, -item.dy));
+      .map((eraser) => put(eraser.op as StrokeOp, seenFrom(item, eraser)));
     const op: Op = marks.length ? { ...item.op, cuts: [...(item.op.cuts ?? []), ...marks] } : item.op;
     return [{ item, op, later }];
   });
 }
-
-const place = <T extends Op>(op: T, dx: number, dy: number): T => ({
-  ...op,
-  dx: round((op.dx ?? 0) + dx),
-  dy: round((op.dy ?? 0) + dy),
-});
-const round = (v: number): number => Math.round(v * 100) / 100 || 0;
 
 export const contains = (r: Rect, p: Point): boolean =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -147,16 +182,6 @@ function segments({ spine, closed }: PreparedOp): Array<[Point, Point]> {
   const list = spine.slice(1).map((p, i): [Point, Point] => [spine[i]!, p]);
   if (closed) list.push([spine.at(-1)!, spine[0]!]);
   return list;
-}
-
-function inPolygon(p: Point, polygon: readonly Point[]): boolean {
-  let inside = false;
-  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-    const a = polygon[i]!;
-    const b = polygon[j]!;
-    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
 }
 
 /** The distance between two segments, zero when they cross. */
