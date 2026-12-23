@@ -226,7 +226,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#tool?.finish?.();
   }
 
-  /** The Move tool's keys. False when there is nothing selected, which leaves the key to Foundry. */
+  /** Keys for what is selected. False when there is nothing selected, which leaves the key to Foundry. */
   nudge(x: number, y: number, fine: boolean): boolean {
     return this.#tool?.nudge?.(x, y, fine) ?? false;
   }

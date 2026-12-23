@@ -20,10 +20,11 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 
 | Key | |
 | --- | --- |
-| V | Move |
+| V | Select and move |
+| T | Stamp |
 | B, E | Brush, eraser |
 | L, R, O, P, F | Line, rectangle, ellipse, polygon, freeform area |
-| `[` `]` or Shift+wheel | Size, or turn what is selected with the Move tool |
+| `[` `]` or Shift+wheel | Size, or turn what is selected or the stamp |
 | Shift+click (brush, eraser) | Straight line from the last stroke |
 | Alt+click (brush), or I and a click | Eyedropper: take a color or texture from the map |
 | Alt, Shift (line, rectangle, ellipse) | Keep proportions or angle, ignore the grid |
@@ -32,12 +33,12 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 
 The keys only work while painting, and you can change them in Foundry's Configure Controls. Panning and zooming work as always.
 
-**Moving things.** With the Move tool, drag anything you have painted. It finds the topmost thing under the pointer, on any layer that isn't locked or hidden.
+**Moving things.** Press V and drag a box around any part of the picture. It is cut out exactly there, straight through floors and lines, and you can drag it somewhere else. While it stays selected it is loose, so you can put it on something and pick it up again. If the selected layer has no paint there, the topmost layer that does is used.
 
 | | |
 | --- | --- |
-| Shift+click, Shift+drag | Select several things on a layer, one by one or with a box or lasso |
 | V again | Switch between box and lasso |
+| Drag inside the selection | Move it. Near the grid it clicks into place |
 | Alt+drag, Ctrl+D | Copy |
 | Ctrl+C, X, V | Copy, cut, and paste at the pointer |
 | Ctrl+Shift+V | Paste in the same place, for moving things to another layer |
@@ -46,15 +47,19 @@ The keys only work while painting, and you can change them in Foundry's Configur
 | Orange handle | Turn, in steps of 15°. Shift turns freely |
 | Arrow keys, with Shift | One square, a tenth of a square |
 | Hold Shift while dragging | Ignore the grid and the steps |
-| Delete, Ctrl+A, Escape | Remove, select all, let go |
+| Delete, Ctrl+A, Escape | Erase, select all, let go |
 
-A room that is resized shows more floor instead of bigger slabs, and its outline keeps its width. Things drawn by hand get thicker or thinner lines along with their size.
+A floor that is resized shows more floor instead of bigger slabs, and its outline keeps its width. Things drawn by hand get thicker or thinner lines along with their size.
 
 Pasting also works in another scene. With a different grid there, things are scaled to cover as many squares as before. What you copied is kept until you reload the page.
 
-**Changing colors.** Select something with the Move tool, and the palette shows what it is painted with. Click another color or texture to repaint it, or untick *Fill* or *Outline* to leave that out. The eyedropper works here too.
+**Whole strokes.** Tick *Whole strokes* (Shift+V) to work with strokes and shapes as you drew them. Click one to select it, on any layer that isn't locked or hidden, and Shift+click or Shift+drag to select several. The palette then shows what they are painted with: click another color or texture to repaint them, or untick *Fill* or *Outline* to leave that out.
 
 Marks made with the eraser go along with the thing they are on. Walls don't: they are separate from the paint.
+
+**Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene of this world: pick it and click wherever you want one.
+
+**Flattening.** When a layer is done, *Flatten* turns all its strokes into one picture. That keeps the scene small, and you can still paint on it and cut it up. Only the single strokes are gone, until you undo it.
 
 **Layers.** Drag a layer above or below Tiles, Tokens and the rest. The eye hides it for everyone, the people icon makes it GM-only, and a double click lets you change its name and give it a color.
 
@@ -64,10 +69,10 @@ Marks made with the eraser go along with the thing they are on. Walls don't: the
 
 ## Good to know
 
-- Paint is saved in the scene itself, so it is copied and exported with it. 2,000 strokes take about half a megabyte. If a scene gets far beyond that, convert finished layers to tiles.
+- Paint is saved in the scene itself, so it is copied and exported with it. 2,000 strokes take about half a megabyte. If a scene gets far beyond that, flatten finished layers.
 - GM-only layers are not drawn for players, but the data does reach their browser, as with hidden tokens. Someone who opens the developer tools could find it.
 - "Above tokens" sits at the scene's foreground elevation, so a token flying higher than that is drawn over it.
-- Tiles made from layers are saved in `worlds/<world>/express-painter`.
+- Flattened layers and tiles made from layers are saved in `worlds/<world>/express-painter`.
 
 What comes next, and what the module can't do yet, is in the [roadmap](ROADMAP.md).
 

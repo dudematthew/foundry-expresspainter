@@ -2,15 +2,16 @@
 
 ## 0.3.0
 
-- Resize and turn what you have selected with the Move tool, with handles, Shift+wheel or the `[` and `]` keys
-- Rooms and other shapes keep their texture and outline at the same scale when they are resized
-- Lasso: switch the Move tool between box and lasso in the panel, or by pressing V again
+- The Move tool is now *Select and move*: drag a box or a lasso around any part of the picture and move, copy, turn, resize or erase just that, straight through whatever it was drawn with
+- *Whole strokes* (Shift+V) selects strokes and shapes as you drew them, as the Move tool did, and lets you change their color, texture, fill or outline
+- Resizing and turning, with handles, Shift+wheel or the `[` and `]` keys. Floors keep their texture and outline at the same scale
 - Copy, cut and paste with Ctrl+C, X and V, also to other layers and scenes. Ctrl+Shift+V pastes in the same place
-- Change the color, texture, fill or outline of what you have selected
+- Stamps: save part of a picture and place it with a click, on any scene of the world
+- Flatten a layer: all its strokes become one picture, which keeps the scene small
 - Eyedropper: Alt+click with the brush, or press I and click. It takes colors from the map image too
+- Give layers a color, in the same place where you rename them
 - What you erase completely is really removed, which keeps scenes small and frees memory. Undo still brings it back
 - The panel scrolls on small screens instead of being cut off
-- Give layers a color, in the same place where you rename them
 - Moving a large number of things with eraser marks on them is about twice as fast
 
 ## 0.2.0
