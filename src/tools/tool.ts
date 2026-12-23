@@ -65,6 +65,8 @@ export interface Items {
   turnBy(ids: Ids, angle: number): void;
   duplicate(ids: Ids, by: Point): string[];
   remove(ids: Ids): void;
+  copy(ids: Ids): void;
+  cut(ids: Ids): void;
 }
 
 export interface ToolEvent {
@@ -97,6 +99,10 @@ export interface Tool {
   turn?(direction: number): boolean;
   duplicate?(): boolean;
   remove?(): boolean;
+  copy?(): boolean;
+  cut?(): boolean;
+  /** Select these, which are on the selected layer. */
+  take?(ids: string[]): void;
   selectAll?(): boolean;
   /** What is on the canvas changed. */
   refresh?(): void;

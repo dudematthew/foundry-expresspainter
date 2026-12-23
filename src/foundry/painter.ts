@@ -212,6 +212,34 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     return this.#tool?.remove?.() ?? false;
   }
 
+  copy(): boolean {
+    return this.#tool?.copy?.() ?? false;
+  }
+
+  cut(): boolean {
+    return this.#tool?.cut?.() ?? false;
+  }
+
+  /** Paste at the pointer, or in the place it was copied from. Works with any tool, and ends with the Move tool. */
+  paste(inPlace: boolean): boolean {
+    if (this.busy || !this.items.canPaste) return false;
+    if (!view.selected) this.#addLayer(false);
+    const snap = (point: Point) => (options.snap ? this.snap(point, true) : point);
+    const ids = this.items.paste(inPlace ? null : (this.#pointerAt ?? this.#middleOfScreen), snap);
+    if (ids) void this.#hold(ids);
+    return true;
+  }
+
+  async #hold(ids: string[]): Promise<void> {
+    if (view.tool !== "move") await ui.controls.activate({ control: LAYER_NAME, tool: "move" });
+    this.#tool?.take?.(ids);
+  }
+
+  get #middleOfScreen(): Point {
+    const { x, y } = canvas.canvasCoordinatesFromClient({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    return { x: x - this.#origin.x, y: y - this.#origin.y };
+  }
+
   selectAll(): boolean {
     return this.#tool?.selectAll?.() ?? false;
   }

@@ -2,10 +2,11 @@ import {
   encircled, enclosed, frameAround, isEverything, keepInReach, moving, planAll, planChange, planCopy, resizing, topmostAt, turning,
   type Change,
 } from "../core/arrange";
+import { fitClip, isOnTop, makeClip, type Clip } from "../core/clip";
 import { cornersOf, frameFor, gripsOf, isInside, type Frame, type Grip, type Resize } from "../core/frame";
 import { DELETE, setOp, type Patch } from "../core/patch";
 import { apply, IDENTITY, rotation, stretching, translation, type Matrix } from "../core/placement";
-import { isErase, type PreparedOp } from "../core/prepare";
+import { isErase, prepareOp, type PreparedOp } from "../core/prepare";
 import { boundsOf } from "../core/rect";
 import { buildStack } from "../core/stack";
 import { byOrder } from "../core/surface";
@@ -58,6 +59,8 @@ export class Arranger implements Items {
   #drawn: { ids: ReadonlySet<string>; area?: Rect | Point[] | undefined } = { ids: new Set() };
   #hovered: { layer: string; id: string } | null = null;
   #frame = 0;
+  /** What was copied last. It survives a change of scene, but not a reload. */
+  #clip: Clip | null = null;
 
   constructor(private readonly host: ArrangerHost) {}
 
@@ -366,6 +369,51 @@ export class Arranger implements Items {
     if (!layer || !this.editable()) return;
     const patches = [...this.existing(ids)].map((id): Patch => ({ path: ["ops", layer, id], value: DELETE }));
     if (patches.length) this.host.store?.commit(patches);
+  }
+
+  copy(ids: ReadonlySet<string>): void {
+    const clip = makeClip(this.#ops(), ids, this.gridSize);
+    if (clip.ops.length) this.#clip = clip;
+  }
+
+  cut(ids: ReadonlySet<string>): void {
+    if (!this.editable()) return;
+    this.copy(ids);
+    this.remove(ids);
+  }
+
+  /**
+   * Paste onto the selected layer.
+   * @param at  Where the middle goes, or null for the very place it was copied from.
+   * @returns The ids of what was pasted, or null if there was nothing to paste or nowhere to put it.
+   */
+  paste(at: Point | null, snap: (point: Point) => Point): string[] | null {
+    const { store } = this.host;
+    const layer = view.selected;
+    if (!this.#clip || !store || !layer || !this.editable()) return null;
+    const ops = fitClip(this.#clip, this.gridSize);
+    const items = ops.map((op, i) => prepareOp(String(i), op));
+    const box = boundsOf(items.flatMap((item) => item.spine));
+
+    let by = { x: 0, y: 0 };
+    if (at) {
+      const corner = snap({ x: at.x - box.w / 2, y: at.y - box.h / 2 });
+      by = { x: corner.x - box.x, y: corner.y - box.y };
+    }
+    // Pasting twice in the same place would hide one copy under the other, so go on to the next square.
+    const there = Object.values(store.doc.ops[layer] ?? {});
+    const step = this.gridSize;
+    for (let i = 0; i < 100 && isOnTop(moving(by.x, by.y)(ops[0]!), there); i++) by = { x: by.x + step, y: by.y + step };
+
+    const { x, y } = this.#clamp(items, by);
+    const time = store.clock(layer);
+    const plan = new Map(ops.map((op) => [foundry.utils.randomID(), { ...moving(x, y)(op), t: time() }]));
+    this.#commit(layer, plan);
+    return [...plan.keys()];
+  }
+
+  get canPaste(): boolean {
+    return !!this.#clip;
   }
 
   #commit(layer: string, plan: Map<string, Op>, merge?: string): void {

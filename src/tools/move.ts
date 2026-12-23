@@ -182,6 +182,23 @@ export class MoveTool implements Tool {
     return true;
   }
 
+  copy(): boolean {
+    if (this.busy || !this.selected) return false;
+    this.easel.items.copy(this.#ids);
+    return true;
+  }
+
+  cut(): boolean {
+    if (this.busy || !this.selected) return false;
+    this.easel.items.cut(this.#ids);
+    return true;
+  }
+
+  take(ids: string[]): void {
+    this.cancel();
+    this.#choose(ids);
+  }
+
   selectAll(): boolean {
     if (!this.busy && this.easel.items.editable()) this.#choose(this.easel.items.enclosed(null));
     return true;

@@ -85,6 +85,19 @@ export class PaintLayer extends foundry.canvas.layers.InteractionLayer {
     return this.painter.stepBack() || this.painter.remove();
   }
 
+  /** Foundry's Ctrl+C, Ctrl+X and Ctrl+V. */
+  protected _onCopyKey(): boolean {
+    return this.painter.copy();
+  }
+
+  protected _onCutKey(): boolean {
+    return this.painter.cut();
+  }
+
+  protected _onPasteKey(): boolean {
+    return this.painter.paste(false);
+  }
+
   /** Foundry's Ctrl+A. */
   protected _onSelectAllKey(): boolean {
     return this.painter.selectAll();

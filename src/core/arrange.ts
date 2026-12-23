@@ -174,6 +174,9 @@ export function planCopy(
   return new Map(pickUp(ops, ids).map(({ op }) => [newId(), { ...change(op), t: nextTime() }]));
 }
 
+/** The chosen things on their own, bottom to top, with the eraser marks on them. */
+export const copiesOf = (ops: readonly PreparedOp[], ids: ReadonlySet<string>): Op[] => pickUp(ops, ids).map(({ op }) => op);
+
 /** Is this all there is? Then its eraser strokes can simply come along, with nothing left to look after. */
 export const isEverything = (ops: readonly PreparedOp[], ids: ReadonlySet<string>): boolean =>
   ops.every((o) => ids.has(o.id) || isErase(o.op));

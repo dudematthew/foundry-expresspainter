@@ -5,6 +5,7 @@
 - Resize and turn what you have selected with the Move tool, with handles, Shift+wheel or the `[` and `]` keys
 - Rooms and other shapes keep their texture and outline at the same scale when they are resized
 - Lasso: switch the Move tool between box and lasso in the panel, or by pressing V again
+- Copy, cut and paste with Ctrl+C, X and V, also to other layers and scenes. Ctrl+Shift+V pastes in the same place
 - Give layers a color, in the same place where you rename them
 - Moving a large number of things with eraser marks on them is about twice as fast
 

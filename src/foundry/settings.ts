@@ -71,6 +71,7 @@ export function registerKeybindings(): void {
   register("finish", [{ key: "Enter" }], ({ painter }) => (painter.busy ? painter.finish() : false));
   register("cancel", [{ key: "Escape" }], ({ painter }) => painter.escape());
   register("duplicate", [{ key: "KeyD", modifiers: [CONTROL] }], ({ painter }) => painter.duplicate());
+  register("pasteInPlace", [{ key: "KeyV", modifiers: [CONTROL, SHIFT] }], ({ painter }) => painter.paste(true));
   for (const [name, x, y] of [["Left", -1, 0], ["Right", 1, 0], ["Up", 0, -1], ["Down", 0, 1]] as const) {
     register(
       `nudge${name}`,

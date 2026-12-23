@@ -38,6 +38,8 @@ The keys only work while painting, and you can change them in Foundry's Configur
 | Shift+click, Shift+drag | Select several things on a layer, one by one or with a box or lasso |
 | V again | Switch between box and lasso |
 | Alt+drag, Ctrl+D | Copy |
+| Ctrl+C, X, V | Copy, cut, and paste at the pointer |
+| Ctrl+Shift+V | Paste in the same place, for moving things to another layer |
 | Ctrl+drag | Move the whole layer |
 | White handles | Resize. Alt keeps the proportions |
 | Orange handle | Turn, in steps of 15°. Shift turns freely |
@@ -46,6 +48,8 @@ The keys only work while painting, and you can change them in Foundry's Configur
 | Delete, Ctrl+A, Escape | Remove, select all, let go |
 
 A room that is resized shows more floor instead of bigger slabs, and its outline keeps its width. Things drawn by hand get thicker or thinner lines along with their size.
+
+Pasting also works in another scene. With a different grid there, things are scaled to cover as many squares as before. What you copied is kept until you reload the page.
 
 Marks made with the eraser go along with the thing they are on. Walls don't: they are separate from the paint.
 
