@@ -1,0 +1,23 @@
+import { LAYER_NAME, MODULE_ID } from "./foundry/constants";
+import { listenLive } from "./foundry/live";
+import { PaintLayer } from "./foundry/paint-layer";
+import { registerKeybindings, registerSettings, restoreOptions } from "./foundry/settings";
+import { PaintStore } from "./foundry/store";
+
+Hooks.once("init", () => {
+  registerSettings();
+  registerKeybindings();
+  // Foundry creates the layer, draws it with every scene and asks it for its scene controls.
+  Object.assign(CONFIG.Canvas.layers, { [LAYER_NAME]: { layerClass: PaintLayer, group: "interface" } });
+});
+
+Hooks.once("setup", restoreOptions);
+
+Hooks.once("ready", () => listenLive((message) => PaintLayer.current?.painter.receive(message)));
+
+Hooks.on("updateScene", (scene, changed, _options, userId) => {
+  PaintStore.onUpdateScene(scene, changed, userId);
+  if (scene === canvas.scene && "foregroundElevation" in changed) PaintLayer.current?.painter.refresh();
+});
+
+console.debug(`${MODULE_ID} | loaded`);

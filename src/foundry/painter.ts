@@ -1,0 +1,405 @@
+import { encodePoints } from "../core/codec";
+import { PaintBox } from "../core/materials";
+import { applyPatches, dropLayer, dropOps, setField, setLayer, setOp } from "../core/patch";
+import { paintsOf, prepareOp } from "../core/prepare";
+import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
+import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
+import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
+import { isToolName, TOOLS } from "../tools";
+import type { Easel, OpDraft, Tool } from "../tools/tool";
+import { PainterPanel } from "../ui/panel";
+import { isFreehand, options, sizeKey, stepSize, view } from "../ui/state.svelte";
+import { LAYER_NAME, MODULE_ID, t } from "./constants";
+import { layerToTile, layerToWalls, wallData } from "./convert";
+import { Draft } from "./draft";
+import { LayerView } from "./layer-view";
+import { cancelLive, sendLive, type LiveMessage } from "./live";
+import { PointerInput, type PointerTarget } from "./pointer";
+import { PaintStore } from "./store";
+
+/** Another GM's stroke disappears if nothing is heard of it for this long. */
+const LIVE_TIMEOUT = 5000;
+
+/** Runs painting on the current scene: tools in, pictures out. The panel and the canvas layer both talk to this. */
+export class Painter implements Easel, PointerTarget {
+  readonly options = options;
+  readonly #views = new Map<string, LayerView>();
+  readonly #expiry = new Map<string, number>();
+  readonly #pointer = new PointerInput(this, () => this.#origin);
+  readonly #tools = Object.fromEntries(
+    Object.entries(TOOLS).map(([name, entry]) => [name, entry.create(this)]),
+  ) as unknown as Record<string, Tool>;
+  #panel: PainterPanel | null = null;
+  #store: PaintStore | null = null;
+  #draft: Draft | null = null;
+  #cursor: PIXI.Graphics | null = null;
+  #label: PIXI.Text | null = null;
+  #pointerAt: Point | null = null;
+  #box: PaintBox | null = null;
+
+  /* ---------------------------------------- Life cycle ---------------------------------------- */
+
+  /** Set up for the scene being drawn. Cursor and labels go on the given container. */
+  async open(overlay: PIXI.Container): Promise<void> {
+    const { sceneRect, rect, size } = canvas.dimensions!;
+    const box = (this.#box = new PaintBox(urlFor, size));
+    const store = (this.#store = PaintStore.for(canvas.scene!));
+    const limits = { x: rect.x - sceneRect.x, y: rect.y - sceneRect.y, w: rect.width, h: rect.height };
+
+    // Have the textures ready, so that the scene appears finished rather than filling in.
+    const ops = Object.values(store.doc.ops).flatMap((layer) => Object.values(layer));
+    await box.load(ops.flatMap((op) => paintsOf(op)));
+    box.onLoad = (paint: Paint) => this.#views.forEach(({ surface }) => surface.refreshPaint(paint));
+
+    this.#createView = () => new LayerView(resolution(), limits, box, sceneRect);
+    store.onChange = () => this.#sync();
+    this.#sync();
+
+    this.#cursor = overlay.addChild(new PIXI.Graphics());
+    this.#label = overlay.addChild(new foundry.canvas.containers.PreciseText("", CONFIG.canvasTextStyle.clone()));
+    this.#label.anchor.set(0, 1);
+    this.#label.visible = false;
+  }
+
+  close(): void {
+    this.cancel();
+    if (this.#store) this.#store.onChange = () => {};
+    if (this.#box) this.#box.onLoad = () => {};
+    this.#views.forEach((v) => v.destroy());
+    this.#views.clear();
+    this.#expiry.forEach((timer) => clearTimeout(timer));
+    this.#expiry.clear();
+    this.#store = this.#box = this.#cursor = this.#label = null;
+  }
+
+  activate(): void {
+    this.#pointer.start();
+    this.onToolChange();
+    this.showPanel();
+  }
+
+  deactivate(): void {
+    this.#pointer.stop();
+    this.cancel();
+    this.leave();
+    void this.#panel?.close();
+  }
+
+  /* ----------------------------------------- State ----------------------------------------- */
+
+  get #origin(): PIXI.IPointData {
+    return canvas.dimensions!.sceneRect;
+  }
+
+  get #tool(): Tool | undefined {
+    return this.#tools[view.tool];
+  }
+
+  #createView: () => LayerView = () => {
+    throw new Error("The paint layer has not been drawn yet");
+  };
+
+  /** Make the canvas and the panel match the store. */
+  #sync(): void {
+    const { doc, canUndo, canRedo } = this.#store!;
+    const foreground = canvas.scene!.foregroundElevation as number;
+    for (const [id, layerView] of this.#views) {
+      if (this.#mayShow(doc.layers[id])) continue;
+      if (this.#draft?.layer === id) this.cancel();
+      layerView.destroy();
+      this.#views.delete(id);
+    }
+    for (const [id, meta] of Object.entries(doc.layers)) {
+      if (!this.#mayShow(meta)) continue;
+      let layerView = this.#views.get(id);
+      if (!layerView) this.#views.set(id, (layerView = this.#createView()));
+      layerView.sync(meta, doc.ops[id] ?? {}, foreground);
+    }
+    if (!game.user.isGM) return;
+    const stack = buildStack(doc.layers);
+    const selected = view.selected && doc.layers[view.selected] ? view.selected : null;
+    Object.assign(view, {
+      stack,
+      canUndo,
+      canRedo,
+      selected: selected ?? stack.find((row) => row.kind === "paint")?.id ?? null,
+    });
+  }
+
+  /** Players don't even draw a layer that is for the GM. */
+  #mayShow(meta: LayerMeta | undefined): boolean {
+    return !!meta && (!meta.gm || game.user.isGM);
+  }
+
+  /** The scene changed in a way that affects where layers sit. */
+  refresh(): void {
+    if (this.#store) this.#sync();
+  }
+
+  onToolChange(): void {
+    this.cancel();
+    const name = ui.controls.control?.name === LAYER_NAME ? ui.controls.tool?.name : undefined;
+    if (isToolName(name)) view.tool = name;
+    this.#drawCursor();
+  }
+
+  get busy(): boolean {
+    return !!this.#tool?.busy;
+  }
+
+  finish(): void {
+    this.#tool?.finish?.();
+  }
+
+  stepBack(): boolean {
+    return this.#tool?.stepBack?.() ?? false;
+  }
+
+  showPanel(): void {
+    this.#panel ??= new PainterPanel(this);
+    void this.#panel.render({ force: true });
+  }
+
+  /* -------------------------------------- Pointer input -------------------------------------- */
+
+  down(event: Parameters<Tool["down"]>[0]): void {
+    this.#follow(event.points);
+    this.#tool?.down(event);
+  }
+
+  drag(event: Parameters<Tool["down"]>[0]): void {
+    this.#follow(event.points);
+    this.#tool?.drag(event);
+  }
+
+  hover(event: Parameters<Tool["down"]>[0]): void {
+    this.#follow(event.points);
+    this.#tool?.hover?.(event);
+  }
+
+  up(event: Parameters<Tool["down"]>[0]): void {
+    this.#tool?.up(event);
+  }
+
+  cancel(): void {
+    Object.values(this.#tools).forEach((tool) => tool.cancel());
+  }
+
+  leave(): void {
+    this.#pointerAt = null;
+    this.#drawCursor();
+  }
+
+  resize(direction: number): void {
+    stepSize(direction);
+    this.#drawCursor();
+  }
+
+  #follow(points: Point[]): void {
+    this.#pointerAt = points.at(-1)!;
+    this.#drawCursor();
+  }
+
+  /** A ring the size of the brush: dark and light, so it shows on any map. */
+  #drawCursor(): void {
+    if (!this.#cursor || this.#cursor.destroyed) return;
+    this.#cursor.clear();
+    if (!this.#pointerAt || !isFreehand()) return;
+    const pixel = 1 / this.zoom;
+    const radius = Math.max(options.sizes[sizeKey()] / 2, 1.5 * pixel);
+    this.#cursor.position.set(this.#pointerAt.x + this.#origin.x, this.#pointerAt.y + this.#origin.y);
+    this.#cursor.lineStyle(pixel, 0x000000, 0.7).drawCircle(0, 0, radius + pixel);
+    this.#cursor.lineStyle(pixel, 0xffffff, 0.9).drawCircle(0, 0, radius);
+  }
+
+  /* ------------------------------------------ Easel ------------------------------------------ */
+
+  get zoom(): number {
+    return canvas.stage!.scale.x;
+  }
+
+  begin(erasing: boolean): boolean {
+    const store = this.#store;
+    if (!store) return false;
+    if (!view.selected) {
+      if (erasing) return false;
+      // The first stroke on a fresh scene shouldn't need any setting up.
+      this.#addLayer(false);
+    }
+    const id = view.selected!;
+    const meta = store.doc.layers[id]!;
+    if (meta.locked || !meta.visible) {
+      ui.notifications.warn(t(meta.locked ? "Warn.Locked" : "Warn.Hidden", { name: meta.name }));
+      return false;
+    }
+    const broadcast = (op: Op) => {
+      if (!meta.gm) sendLive({ scene: store.scene.id!, layer: id, id: draft.id, op });
+    };
+    const draft = new Draft(id, this.#views.get(id)!.surface, broadcast);
+    this.#draft = draft;
+    return true;
+  }
+
+  show(op: OpDraft, points: Point[], dirty?: Rect): void {
+    this.#draft?.show(op, points, dirty);
+  }
+
+  commit(draftOp: OpDraft, points: Point[], walls = false): void {
+    const [draft, store] = [this.#draft, this.#store];
+    this.#draft = null;
+    if (!draft || !store) return;
+    draft.stop();
+    cancelLive();
+    const op = { ...draftOp, t: store.nextTime(draft.layer), pts: encodePoints(points) } as Op;
+    const segments = walls ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
+    store.commit([setOp(draft.layer, draft.id, op)], segments.length ? [wallData(segments)] : []);
+  }
+
+  discard(): void {
+    const draft = this.#draft;
+    this.#draft = null;
+    if (!draft) return;
+    draft.discard();
+    cancelLive();
+    sendLive({ scene: this.#store!.scene.id!, layer: draft.layer, id: draft.id, op: null });
+  }
+
+  snap(point: Point): Point {
+    const origin = this.#origin;
+    const { x, y } = canvas.grid!.getSnappedPoint(
+      { x: point.x + origin.x, y: point.y + origin.y },
+      { mode: CONST.GRID_SNAPPING_MODES.VERTEX },
+    );
+    return { x: x - origin.x, y: y - origin.y };
+  }
+
+  measure(size: { width: number; height?: number } | null, at?: Point): void {
+    const label = this.#label;
+    if (!label) return;
+    label.visible = !!size;
+    if (!size || !at) return;
+    const units = (px: number) => Math.round((px / canvas.dimensions!.distancePixels) * 10) / 10;
+    const text = [size.width, size.height].filter((v) => v !== undefined).map(units).join(" × ");
+    label.text = `${text} ${canvas.scene!.grid.units ?? ""}`.trim();
+    label.scale.set(0.55 / this.zoom);
+    label.position.set(at.x + this.#origin.x + 14 / this.zoom, at.y + this.#origin.y - 10 / this.zoom);
+  }
+
+  /** Close enough to follow a curve, coarse enough not to make a hundred walls out of it. */
+  get #wallTolerance(): number {
+    return canvas.dimensions!.size / 16;
+  }
+
+  /** A stroke in progress from another GM. */
+  receive({ scene, layer, id, op }: LiveMessage): void {
+    const surface = this.#views.get(layer)?.surface;
+    if (canvas.scene?.id !== scene || !surface || !this.#store) return;
+    clearTimeout(this.#expiry.get(id));
+    this.#expiry.delete(id);
+    if (this.#store.doc.ops[layer]?.[id]) return; // Already saved, so this message is late.
+    surface.setLive(id, op && prepareOp(id, op, undefined, false));
+    if (op) this.#expiry.set(id, window.setTimeout(() => this.receive({ scene, layer, id, op: null }), LIVE_TIMEOUT));
+  }
+
+  /* ------------------------------------- Layers, for the panel ------------------------------------- */
+
+  /** In the middle of a polygon, undo takes back the last corner. */
+  undo(): void {
+    if (!this.busy) this.#store?.undo();
+    else if (!this.stepBack()) this.cancel();
+  }
+
+  redo(): void {
+    if (!this.busy) this.#store?.redo();
+  }
+
+  select(id: string): void {
+    this.cancel();
+    view.selected = id;
+  }
+
+  addLayer(): void {
+    this.cancel();
+    this.#addLayer(true);
+  }
+
+  #addLayer(undoable: boolean): void {
+    const store = this.#store;
+    if (!store) return;
+    const { layers } = store.doc;
+    const id = foundry.utils.randomID();
+    const above = view.selected ? layers[view.selected] : undefined;
+    const slot = above?.slot ?? "tiles";
+    const names = new Set(Object.values(layers).map((l) => l.name));
+    let n = Object.keys(layers).length + 1;
+    while (names.has(t("Layer.Name", { n: String(n) }))) n++;
+    const meta: LayerMeta = {
+      name: t("Layer.Name", { n: String(n) }), slot, sort: topSort(layers, slot),
+      opacity: 1, visible: true, gm: false, locked: false,
+    };
+    const patches = [setLayer(id, meta)];
+    if (above) {
+      // Like Photoshop, put it right on top of the selected one.
+      const trial = { layers: { ...layers }, ops: {} };
+      applyPatches(trial, patches);
+      patches.push(...moveLayer(trial.layers, id, view.selected!, "above"));
+    }
+    view.selected = id;
+    if (undoable) store.commit(patches);
+    else store.adjust(patches);
+  }
+
+  /** Change a layer's settings. Showing, hiding and fading aren't undo steps, just as in Photoshop. */
+  setLayer<K extends keyof LayerMeta>(id: string, field: K, value: LayerMeta[K]): void {
+    this.cancel();
+    const patches = [setField(id, field, value)];
+    if (field === "name") this.#store?.commit(patches);
+    else this.#store?.adjust(patches);
+  }
+
+  moveLayer(id: string, target: string, side: "above" | "below"): void {
+    this.#change((layers) => moveLayer(layers, id, target, side));
+  }
+
+  nudgeLayer(id: string, direction: "up" | "down"): void {
+    this.#change((layers) => nudgeLayer(layers, id, direction));
+  }
+
+  clearLayer(id: string): void {
+    this.#change(() => (this.#views.get(id)?.surface.ops.length ? [dropOps(id)] : []));
+  }
+
+  deleteLayer(id: string): void {
+    this.#change(() => dropLayer(id));
+  }
+
+  #change(plan: (layers: Record<string, LayerMeta>) => ReturnType<typeof moveLayer>): void {
+    this.cancel();
+    const patches = this.#store ? plan(this.#store.doc.layers) : [];
+    if (patches.length) this.#store!.commit(patches);
+  }
+
+  async toTile(id: string): Promise<void> {
+    this.cancel();
+    await layerToTile(this.#store!, id, this.#views.get(id)!.surface);
+  }
+
+  async toWalls(id: string, how: "lines" | "outline"): Promise<void> {
+    this.cancel();
+    await layerToWalls(this.#store!, this.#views.get(id)!.surface, how, this.#wallTolerance);
+  }
+}
+
+function urlFor(paint: Paint): string {
+  const value = paint.slice(4);
+  if (/^(https?|data|blob):/.test(value)) return value;
+  return foundry.utils.getRoute(paint.startsWith("mat:") ? `modules/${MODULE_ID}/materials/${value}.webp` : value);
+}
+
+/** Sharp when zoomed in on a normal map, and still sane on a huge one. */
+function resolution(): number {
+  const setting = Number(game.settings.get(MODULE_ID, "resolution"));
+  if (setting) return setting;
+  const { width, height } = canvas.dimensions!.sceneRect;
+  return Math.min(2, Math.max(0.5, Math.sqrt(24e6 / (width * height))));
+}

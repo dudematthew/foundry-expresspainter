@@ -1,0 +1,248 @@
+<script lang="ts">
+  import { t } from "../foundry/constants";
+  import type { Painter } from "../foundry/painter";
+  import type { LayerMeta } from "../core/types";
+  import Slider from "./Slider.svelte";
+  import { view } from "./state.svelte";
+
+  let { painter }: { painter: Painter } = $props();
+
+  const FIXED_ICONS = {
+    foreground: "fa-cloud",
+    tokens: "fa-user",
+    drawings: "fa-pencil",
+    tiles: "fa-cubes",
+    background: "fa-map",
+  };
+
+  let dragged: string | null = $state(null);
+  let over: { id: string; side: "above" | "below" } | null = $state(null);
+  let renaming: string | null = $state(null);
+
+  const current = $derived(view.stack.find((row) => row.id === view.selected));
+  const id = $derived(view.selected ?? "");
+  const markOf = (row: string) => (over?.id === row ? over.side : undefined);
+  const meta = $derived(current?.kind === "paint" ? current.meta : null);
+
+  function dragOver(event: DragEvent, id: string): void {
+    if (!dragged) return;
+    event.preventDefault();
+    const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const above = event.clientY < box.top + box.height / 2 || id === "background";
+    over = { id, side: above ? "above" : "below" };
+  }
+
+  function drop(event: DragEvent): void {
+    if (!dragged || !over) return;
+    event.preventDefault();
+    painter.moveLayer(dragged, over.id, over.side);
+    dragged = over = null;
+  }
+
+  function rename(id: string, name: string): void {
+    if (renaming !== id) return;
+    renaming = null;
+    const old = view.stack.find((row) => row.id === id);
+    if (name.trim() && old?.kind === "paint" && old.meta.name !== name.trim()) painter.setLayer(id, "name", name.trim());
+  }
+
+  function onKey(event: KeyboardEvent, id: string): void {
+    if (event.target !== event.currentTarget) return;
+    const step = event.key === "ArrowUp" ? "up" : event.key === "ArrowDown" ? "down" : null;
+    if (step) painter.nudgeLayer(id, step);
+    else if (event.key === "Enter" || event.key === " ") painter.select(id);
+    else if (event.key === "F2") renaming = id;
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  const focus = (input: HTMLInputElement) => {
+    input.focus();
+    input.select();
+  };
+</script>
+
+{#snippet toggle(id: string, layer: LayerMeta, field: "visible" | "gm" | "locked", on: string, off: string)}
+  <button type="button" class={["action", { dim: layer[field] === (field === "visible") }]} aria-pressed={layer[field]}
+    aria-label={t(`Layer.${field}`)} data-tooltip={t(`Layer.${field}`)}
+    onclick={(e) => { e.stopPropagation(); painter.setLayer(id, field, !layer[field]); }}>
+    <i class="fa-solid {layer[field] ? on : off}" inert></i>
+  </button>
+{/snippet}
+
+{#snippet action(icon: string, label: string, run: () => void, disabled = false)}
+  <button type="button" class="action" aria-label={t(label)} data-tooltip={t(label)} {disabled} onclick={run}>
+    <i class="fa-solid {icon}" inert></i>
+  </button>
+{/snippet}
+
+<section>
+  <header>
+    <strong>{t("Layer.Heading")}</strong>
+    {@render action("fa-rotate-left", "Action.undo", () => painter.undo(), !view.canUndo)}
+    {@render action("fa-rotate-right", "Action.redo", () => painter.redo(), !view.canRedo)}
+    {@render action("fa-plus", "Action.add", () => painter.addLayer())}
+  </header>
+
+  <ol ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) over = null; }}>
+    {#each view.stack as row (row.id)}
+      {#if row.kind === "fixed"}
+        <li class="fixed" data-drop={markOf(row.id)} ondragover={(e) => dragOver(e, row.id)} ondrop={drop}>
+          <i class="fa-solid {FIXED_ICONS[row.id]}" inert></i>{t(`Fixed.${row.id}`)}
+        </li>
+      {:else}
+        <li data-drop={markOf(row.id)} class={["paint", { selected: row.id === view.selected, unseen: !row.meta.visible, dragged: row.id === dragged }]}
+          draggable={renaming !== row.id}
+          ondragstart={(e) => { dragged = row.id; e.dataTransfer?.setData("text/plain", row.meta.name); }}
+          ondragend={() => (dragged = over = null)} ondragover={(e) => dragOver(e, row.id)} ondrop={drop}>
+          {@render toggle(row.id, row.meta, "visible", "fa-eye", "fa-eye-slash")}
+          {#if renaming === row.id}
+            <input type="text" value={row.meta.name} aria-label={t("Layer.rename")} {@attach focus}
+              onblur={(e) => rename(row.id, e.currentTarget.value)}
+              onkeydown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") rename(row.id, e.currentTarget.value);
+                if (e.key === "Escape") renaming = null;
+              }} />
+          {:else}
+            <div class="name" role="button" tabindex="0" aria-pressed={row.id === view.selected}
+              data-tooltip={t("Layer.nameHint")} onclick={() => painter.select(row.id)}
+              ondblclick={() => (renaming = row.id)} onkeydown={(e) => onKey(e, row.id)}>{row.meta.name}</div>
+          {/if}
+          {@render toggle(row.id, row.meta, "gm", "fa-user-secret", "fa-users")}
+          {@render toggle(row.id, row.meta, "locked", "fa-lock", "fa-lock-open")}
+        </li>
+      {/if}
+    {/each}
+  </ol>
+
+  {#if meta}
+    <Slider label={t("Layer.opacity")} min={0} max={1} percent
+      bind:value={() => meta.opacity, (v) => painter.setLayer(id, "opacity", v)} />
+    <footer>
+      {@render action("fa-cube", "Action.toTile", () => void painter.toTile(id))}
+      {@render action("fa-block-brick", "Action.wallsLines", () => void painter.toWalls(id, "lines"))}
+      {@render action("fa-dungeon", "Action.wallsOutline", () => void painter.toWalls(id, "outline"))}
+      {@render action("fa-broom", "Action.clear", () => painter.clearLayer(id))}
+      {@render action("fa-trash", "Action.remove", () => painter.deleteLayer(id))}
+    </footer>
+  {/if}
+</section>
+
+<style>
+  section {
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--color-fieldset-border);
+  }
+  header,
+  footer {
+    display: flex;
+    gap: 4px;
+  }
+  header strong {
+    flex: 1;
+    align-self: center;
+  }
+  footer .action {
+    flex: 1;
+  }
+  ol {
+    max-height: 320px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+  li {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 0;
+    border-radius: 4px;
+  }
+  .paint {
+    min-height: 30px;
+    padding: 0 2px;
+    cursor: grab;
+  }
+  .paint:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+  .paint.selected {
+    background: var(--color-warm-2);
+    color: var(--color-light-1);
+  }
+  .fixed {
+    gap: 6px;
+    padding: 3px 8px;
+    font-size: var(--font-size-12);
+    color: var(--color-text-subtle);
+  }
+  .fixed i {
+    width: 16px;
+    text-align: center;
+  }
+  li[data-drop]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    height: 2px;
+    background: var(--color-warm-1);
+    pointer-events: none;
+  }
+  li[data-drop="above"]::after {
+    top: -1px;
+  }
+  li[data-drop="below"]::after {
+    bottom: -1px;
+  }
+  .dragged {
+    opacity: 0.4;
+  }
+  .unseen .name {
+    opacity: 0.5;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: 3px;
+  }
+  .name:focus-visible {
+    outline: 1px solid var(--color-warm-1);
+  }
+  li input {
+    flex: 1;
+    min-width: 0;
+    height: 24px;
+  }
+  .action {
+    width: 26px;
+    min-height: 0;
+    height: 26px;
+    padding: 0;
+  }
+  .action i {
+    margin: 0;
+  }
+  li .action {
+    border: none;
+    background: none;
+    color: inherit;
+    box-shadow: none;
+  }
+  li .dim {
+    opacity: 0.35;
+  }
+  li .action:hover {
+    opacity: 1;
+  }
+</style>

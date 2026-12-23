@@ -1,0 +1,125 @@
+import type { BrushKind, Paint } from "./types";
+
+export interface Material {
+  id: string;
+  /** How many grid squares one repeat of the texture covers. */
+  squares: number;
+}
+
+/** Built-in terrain, drawn from public/materials/<id>.webp. Add a file and a line here to add one. */
+export const MATERIALS: readonly Material[] = [
+  { id: "grass", squares: 5 },
+  { id: "dirt", squares: 5 },
+  { id: "sand", squares: 5 },
+  { id: "flagstone", squares: 4 }, // one slab per square
+  { id: "cobblestone", squares: 4 },
+  { id: "planks", squares: 4 },
+  { id: "water", squares: 5 },
+  { id: "lava", squares: 5 },
+  { id: "snow", squares: 5 },
+];
+
+/** Loads images and turns paints into canvas fill styles, with caching. */
+export class PaintBox {
+  /** Called when an image finishes loading, so whatever uses it can be redrawn. */
+  onLoad: (paint: Paint) => void = () => {};
+  #images = new Map<string, HTMLImageElement>();
+  #patterns = new Map<string, CanvasPattern>();
+
+  constructor(
+    private readonly urlFor: (paint: Paint) => string,
+    private readonly gridSize: number,
+  ) {}
+
+  /** The fill for a paint, or null while its image is still loading. */
+  style(paint: Paint, brush?: BrushKind): string | CanvasPattern | null {
+    if (paint.startsWith("#")) {
+      return brush === "pencil" || brush === "chalk" ? this.#grain(paint, brush) : paint;
+    }
+    const cached = this.#patterns.get(paint);
+    if (cached) return cached;
+    const image = this.#image(paint);
+    if (!image.complete || !image.naturalWidth) return null;
+    const squares = MATERIALS.find((m) => `mat:${m.id}` === paint)?.squares;
+    const world = squares ? squares * this.gridSize : image.naturalWidth;
+    return this.#pattern(paint, image, world / image.naturalWidth);
+  }
+
+  /** Resolves when every image is loaded or has failed. */
+  async load(paints: Iterable<Paint>): Promise<void> {
+    const images = [...new Set(paints)].filter((p) => !p.startsWith("#")).map((p) => this.#image(p));
+    await Promise.allSettled(images.map((image) => image.decode()));
+  }
+
+  #image(paint: Paint): HTMLImageElement {
+    let image = this.#images.get(paint);
+    if (!image) {
+      image = new Image();
+      image.crossOrigin = "anonymous";
+      image.onload = () => this.onLoad(paint);
+      image.src = this.urlFor(paint);
+      this.#images.set(paint, image);
+    }
+    return image;
+  }
+
+  #pattern(key: string, source: CanvasImageSource, scale: number): CanvasPattern {
+    const pattern = scratchContext(1, 1).createPattern(source, "repeat")!;
+    pattern.setTransform(new DOMMatrix().scale(scale));
+    this.#patterns.set(key, pattern);
+    return pattern;
+  }
+
+  /** Paper grain: the colour, with an alpha that varies like graphite or chalk on a rough surface. */
+  #grain(color: string, brush: "pencil" | "chalk"): CanvasPattern {
+    const key = `${brush}${color}`;
+    const cached = this.#patterns.get(key);
+    if (cached) return cached;
+    const size = 256;
+    const ctx = scratchContext(size, size);
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, size, size);
+    const image = ctx.getImageData(0, 0, size, size);
+    const grain = paperGrain(size, 128);
+    const [floor, contrast] = brush === "chalk" ? [0.35, 1.7] : [0.62, 1.4];
+    for (let i = 0; i < grain.length; i++) {
+      const v = Math.min(Math.max((grain[i]! - 0.5) * contrast + 0.62, 0), 1);
+      image.data[i * 4 + 3] = 255 * (floor + (1 - floor) * v);
+    }
+    ctx.putImageData(image, 0, 0);
+    return this.#pattern(key, ctx.canvas, this.gridSize / 220);
+  }
+}
+
+/** Seamless value noise in 0..1. Seeded, so every client draws the same grain. */
+function paperGrain(size: number, cells: number): Float32Array {
+  let seed = 1337;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const lattice = Float32Array.from({ length: cells * cells }, random);
+  const at = (x: number, y: number) => lattice[(y % cells) * cells + (x % cells)]!;
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x / size) * cells;
+      const v = (y / size) * cells;
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const [fx, fy] = [u - i, v - j];
+      const top = at(i, j) * (1 - fx) + at(i + 1, j) * fx;
+      const bottom = at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx;
+      out[y * size + x] = (top * (1 - fy) + bottom * fy) * 0.75 + random() * 0.25;
+    }
+  }
+  return out;
+}
+
+export function scratchContext(width: number, height: number): CanvasRenderingContext2D {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas.getContext("2d")!;
+}

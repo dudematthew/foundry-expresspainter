@@ -1,0 +1,14 @@
+{
+  "id": "express-painter",
+  "title": "Express Painter",
+  "description": "Photoshop-style paint layers for improvising GMs: draw battlefields in seconds, stack layers between tiles and tokens, and turn them into tiles or walls.",
+  "compatibility": { "minimum": "13", "verified": "13.351", "maximum": "13" },
+  "authors": [{ "name": "dudematthew", "url": "https://github.com/dudematthew" }],
+  "esmodules": ["express-painter.js"],
+  "styles": ["express-painter.css"],
+  "languages": [{ "lang": "en", "name": "English", "path": "lang/en.json" }],
+  "socket": true,
+  "flags": {
+    "hotReload": { "extensions": ["css", "json"], "paths": ["express-painter.css", "lang"] }
+  }
+}

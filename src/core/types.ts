@@ -1,0 +1,75 @@
+/** Everything in src/core is plain TypeScript: no Foundry, no PIXI. That keeps it testable and portable. */
+
+export interface Point {
+  x: number;
+  y: number;
+  /** Pen pressure 0..1. Missing for mouse input, where pressure is simulated from speed. */
+  p?: number;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** `#rrggbb`, `mat:<material id>` or `img:<path to an image>`. */
+export type Paint = string;
+
+export type BrushKind = "pencil" | "ink" | "marker" | "chalk";
+export type ShapeKind = "line" | "rect" | "ellipse" | "polygon" | "free";
+
+interface BaseOp {
+  /** Paint order within the layer. */
+  t: number;
+  /** Opacity 0..1. */
+  a: number;
+  /** Edge softness 0..1. */
+  soft: number;
+  /** Points relative to the scene's top-left corner, see codec.ts. */
+  pts: string;
+}
+
+export interface StrokeOp extends BaseOp {
+  k: "stroke";
+  brush: BrushKind;
+  paint: Paint;
+  size: number;
+  /** Hand stabilisation 0..1. */
+  smooth: number;
+  erase?: boolean;
+}
+
+export interface ShapeOp extends BaseOp {
+  k: "shape";
+  shape: ShapeKind;
+  fill?: Paint;
+  line?: Paint;
+  width: number;
+}
+
+/** One immutable thing the GM did. A layer is an ordered list of these. */
+export type Op = StrokeOp | ShapeOp;
+
+/** The fixed Foundry layer that a paint layer sits directly on top of, bottom to top. */
+export const SLOTS = ["background", "tiles", "drawings", "tokens", "foreground"] as const;
+export type Slot = (typeof SLOTS)[number];
+
+export interface LayerMeta {
+  name: string;
+  slot: Slot;
+  /** Order among the paint layers in the same slot; higher is on top. */
+  sort: number;
+  opacity: number;
+  visible: boolean;
+  /** Only GMs see this layer. */
+  gm: boolean;
+  locked: boolean;
+}
+
+/** What is stored in the scene's flags. */
+export interface PaintDoc {
+  layers: Record<string, LayerMeta>;
+  ops: Record<string, Record<string, Op>>;
+}

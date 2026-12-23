@@ -1,0 +1,40 @@
+# Foundry 13 notes
+
+Checked against the client source of 13.351, which every install has in `resources/app/client`. When something is unclear, look there first: it is readable, commented and exact. Paths below are relative to that folder.
+
+## Draw order
+- Everything on the map is a child of `canvas.primary`, sorted by `elevation`, `sortLayer`, `sort`, `zIndex` (`canvas/groups/primary.mjs`, `_compareObjects`).
+- `sortLayer`: scene images 0, tiles 500, drawings 600, tokens 700, weather 1000.
+- Any PIXI container can be added if it has `elevation`, `sortLayer` and `sort`. It then gets lighting, vision and fog for free.
+- The foreground image and roofs sit at `scene.foregroundElevation`.
+- The grid is in `canvas.interface`, above all of this.
+
+## Canvas layers
+- Register in `init`: `CONFIG.Canvas.layers.<name> = {layerClass, group: "interface"}`. It becomes `canvas.<name>`.
+- `layerOptions.name`, the key above and the scene control's name must all be the same. `activate()` relies on it.
+- Override `hookName`, or hooks will be named after a class name that a bundler may change.
+- `options` on a layer is taken by Foundry.
+- `_draw` and `_tearDown` run on every redraw, and `canvas.primary` is torn down on its own, so check `destroyed` before destroying anything in it.
+
+## Scene controls
+- In v13 controls and tools are objects keyed by name, not arrays. Use `onChange`, not `onClick`.
+- A layer's static `prepareSceneControls()` is called for you. The `getSceneControlButtons` hook is only for adding to other controls.
+
+## Mouse
+- `MouseInteractionManager` starts a drag after 10 px, limits it to one update per frame and pings on a long press. For drawing, take the pointer events yourself, in the capture phase on `window`.
+- Wheel events with Ctrl may come from pinching a touchpad. Use Shift for shortcuts.
+
+## Data
+- `scene.update({"flags.<id>.a.b": value})` sends only the difference. Delete with `"flags.<id>.a.-=b": null`. Never delete a key and write below it in the same update.
+- Updating flags does not redraw the canvas. The list of keys that do is in `documents/scene.mjs`, `_onUpdate`.
+- `game.socket.on("module.<id>", (data, userId) => …)`: the server adds the sender's id, so it can be trusted. Needs `"socket": true` in the manifest. The sender doesn't get its own message.
+
+## Interface
+- `ApplicationV2` needs only `_renderHTML` and `_replaceHTML`, which is all it takes to mount a Svelte component.
+- Escape closes every window with `close({closeKey: true})`.
+- Foundry's CSS has `.hidden { display: none !important }`, and `--button-*` variables exist only on buttons.
+- Module styles go in the `modules` CSS layer automatically and win over Foundry's without `!important`.
+
+## PIXI
+- Foundry has PIXI 7.4.3 as a global. Never bundle PIXI.
+- `PIXI.Graphics` can't fill self-crossing outlines properly, and every freehand stroke crosses itself. Canvas 2D can, which is why strokes are drawn there and uploaded as textures.

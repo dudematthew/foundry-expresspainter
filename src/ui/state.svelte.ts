@@ -1,0 +1,76 @@
+import type { StackRow } from "../core/stack";
+import type { BrushKind, Paint } from "../core/types";
+
+export type ToolName = "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free";
+
+/** What the GM has set up. Remembered per browser. */
+export interface ToolOptions {
+  brush: BrushKind;
+  /** Colour or texture of brushes and outlines. */
+  paint: Paint;
+  /** Colour or texture inside shapes. */
+  fill: Paint;
+  fillOn: boolean;
+  lineOn: boolean;
+  lineWidth: number;
+  sizes: Record<BrushKind | "eraser", number>;
+  opacity: number;
+  soft: number;
+  smooth: number;
+  snap: boolean;
+  /** Build walls along every shape as it is drawn. */
+  walls: boolean;
+  /** Image textures the GM has added to the palette. */
+  images: string[];
+}
+
+export const options: ToolOptions = $state({
+  brush: "pencil",
+  paint: "#1d1b1a",
+  fill: "mat:flagstone",
+  fillOn: true,
+  lineOn: true,
+  lineWidth: 10,
+  sizes: { pencil: 7, ink: 10, marker: 80, chalk: 16, eraser: 60 },
+  opacity: 1,
+  soft: 0,
+  smooth: 0.5,
+  snap: true,
+  walls: false,
+  images: [],
+});
+
+/** What the canvas is showing. Written by the paint layer, read by the panel. */
+export const view = $state({
+  tool: "brush" as ToolName,
+  stack: [] as StackRow[],
+  selected: null as string | null,
+  canUndo: false,
+  canRedo: false,
+});
+
+export const sizeKey = (): BrushKind | "eraser" => (view.tool === "eraser" ? "eraser" : options.brush);
+export const isFreehand = (): boolean => view.tool === "brush" || view.tool === "eraser";
+
+/** Step the brush size, or a shape's outline, by a share of itself, so it feels the same at 4 px and 400 px. */
+export function stepSize(direction: number): void {
+  const step = (v: number) => {
+    const next = v * 1.12 ** direction;
+    return Math.min(600, Math.max(1, Math.abs(next - v) < 1 ? v + Math.sign(direction) : Math.round(next)));
+  };
+  if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);
+  else options.lineWidth = step(options.lineWidth);
+}
+
+/** Call `save` a moment after the options change. */
+export function rememberOptions(saved: Partial<ToolOptions>, save: (value: ToolOptions) => void): void {
+  Object.assign(options, saved, { sizes: { ...options.sizes, ...saved.sizes } });
+  let timer = 0;
+  $effect.root(() => {
+    $effect(() => {
+      const value = $state.snapshot(options);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => save(value), 500);
+    });
+  });
+}

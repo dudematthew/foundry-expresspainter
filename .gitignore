@@ -1,0 +1,21 @@
+node_modules
+dist
+*.zip
+*.tsbuildinfo
+coverage
+
+# Your own Foundry path
+.env
+.env.*
+!.env.example
+
+# Tools, editors and systems
+Claude outputs
+.claude
+.cursor
+.idea
+.vscode
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,69 @@
+import { TOOLS } from "../tools";
+import { rememberOptions, stepSize, type ToolName, type ToolOptions } from "../ui/state.svelte";
+import { LAYER_NAME, MODULE_ID } from "./constants";
+import { PaintLayer } from "./paint-layer";
+
+const key = (name: string) => `EXPRESS_PAINTER.${name}`;
+
+export function registerSettings(): void {
+  game.settings.register(MODULE_ID, "resolution", {
+    name: key("Setting.Resolution.Name"),
+    hint: key("Setting.Resolution.Hint"),
+    scope: "client",
+    config: true,
+    type: String,
+    default: "0",
+    choices: { "0": key("Setting.Resolution.Auto"), "0.5": "0.5×", "1": "1×", "1.5": "1.5×", "2": "2×" },
+    onChange: () => void canvas.draw(),
+  });
+  game.settings.register(MODULE_ID, "toolOptions", { scope: "client", config: false, type: Object, default: {} });
+}
+
+export function restoreOptions(): void {
+  const save = (value: ToolOptions) => void game.settings.set(MODULE_ID, "toolOptions", value);
+  rememberOptions(game.settings.get(MODULE_ID, "toolOptions") ?? {}, save);
+}
+
+/**
+ * Shortcuts that only work while painting. They come before Foundry's own, and step aside when another
+ * layer is active, so E still zooms and R still rolls a ruler everywhere else.
+ */
+export function registerKeybindings(): void {
+  const { CONTROL, SHIFT } = foundry.helpers.interaction.KeyboardManager.MODIFIER_KEYS;
+  const register = (
+    name: string,
+    editable: foundry.helpers.interaction.ClientKeybindings.KeybindingActionBinding[],
+    /** Return false to let Foundry have the key after all. */
+    action: (layer: PaintLayer) => boolean | void,
+    extra: object = {},
+  ) =>
+    game.keybindings.register(MODULE_ID, name, {
+      name: key(`Key.${name}`),
+      editable,
+      restricted: true,
+      precedence: CONST.KEYBINDING_PRECEDENCE.PRIORITY,
+      onDown: () => {
+        const layer = PaintLayer.current;
+        return !!layer?.active && action(layer) !== false;
+      },
+      ...extra,
+    });
+
+  for (const tool of Object.keys(TOOLS) as ToolName[]) {
+    register(
+      tool,
+      [{ key: TOOLS[tool].key }],
+      () => void ui.controls.activate({ control: LAYER_NAME, tool }),
+      { name: key(`Tool.${tool}`) },
+    );
+  }
+  register("smaller", [{ key: "BracketLeft" }], () => stepSize(-1), { repeat: true });
+  register("larger", [{ key: "BracketRight" }], () => stepSize(1), { repeat: true });
+  register(
+    "redo",
+    [{ key: "KeyZ", modifiers: [CONTROL, SHIFT] }, { key: "KeyY", modifiers: [CONTROL] }],
+    ({ painter }) => painter.redo(),
+  );
+  register("finish", [{ key: "Enter" }], ({ painter }) => (painter.busy ? painter.finish() : false));
+  register("cancel", [{ key: "Escape" }], ({ painter }) => (painter.busy ? painter.cancel() : false));
+}

@@ -1,0 +1,41 @@
+{
+  "name": "express-painter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Photoshop-style paint layers for Foundry VTT, for GMs who improvise.",
+  "author": "dudematthew",
+  "license": "MIT",
+  "homepage": "https://github.com/dudematthew/foundry-expresspainter",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dudematthew/foundry-expresspainter.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build --watch",
+    "check": "tsc --noEmit && svelte-check --threshold warning && vitest run",
+    "package": "vite build --mode release && node scripts/package.mjs",
+    "materials": "python scripts/make-materials.py"
+  },
+  "dependencies": {
+    "d3-contour": "^4.0.3",
+    "perfect-freehand": "^1.2.3",
+    "simplify-js": "^1.2.4"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@types/d3-contour": "^3.0.6",
+    "@types/node": "^26.6.12",
+    "fflate": "^0.8.4",
+    "fvtt-types": "^13.346.0-beta.20250812191140",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

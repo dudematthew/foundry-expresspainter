@@ -1,0 +1,119 @@
+{
+  "EXPRESS_PAINTER": {
+    "Title": "Express Painter",
+    "Tool": {
+      "brush": "Brush",
+      "eraser": "Eraser",
+      "line": "Line",
+      "rect": "Rectangle",
+      "ellipse": "Ellipse",
+      "polygon": "Polygon",
+      "free": "Freeform Area"
+    },
+    "Tip": {
+      "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke.",
+      "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
+      "line": "Alt locks the angle. Shift ignores the grid.",
+      "rect": "Alt makes a square. Shift ignores the grid.",
+      "ellipse": "Alt makes a circle. Shift ignores the grid.",
+      "polygon": "Click each corner. Double-click or Enter closes the shape, and Ctrl+Z takes back a corner.",
+      "free": "Trace the outline in one go. It closes by itself."
+    },
+    "Brush": {
+      "Label": "Brush",
+      "pencil": "Pencil",
+      "pencilHint": "Thin line with paper grain",
+      "ink": "Ink",
+      "inkHint": "Tapered line that varies with speed or pen pressure",
+      "marker": "Paint",
+      "markerHint": "Even width, for terrain, roads and rivers",
+      "chalk": "Chalk",
+      "chalkHint": "Rough, dusty line"
+    },
+    "Shape": { "fill": "Fill", "line": "Outline" },
+    "Paint": {
+      "Colors": "Colors",
+      "Textures": "Textures",
+      "Custom": "Pick any color",
+      "AddImage": "Add your own texture (right-click a texture you added to remove it)"
+    },
+    "Material": {
+      "grass": "Grass",
+      "dirt": "Dirt",
+      "sand": "Sand",
+      "flagstone": "Flagstone",
+      "cobblestone": "Cobblestone",
+      "planks": "Planks",
+      "water": "Water",
+      "lava": "Lava",
+      "snow": "Snow"
+    },
+    "Option": {
+      "size": "Size",
+      "lineWidth": "Outline",
+      "opacity": "Opacity",
+      "soft": "Soft edge",
+      "smooth": "Smoothing",
+      "snap": "Snap to grid",
+      "snapHint": "Hold Shift to ignore the grid for a moment",
+      "walls": "Build walls",
+      "wallsHint": "Add walls along every shape you draw"
+    },
+    "Layer": {
+      "Heading": "Layers",
+      "Name": "Layer {n}",
+      "visible": "Show or hide",
+      "gm": "Visible to everyone or only to the GM",
+      "locked": "Lock or unlock",
+      "opacity": "Layer",
+      "rename": "Layer name",
+      "nameHint": "Drag to reorder, double-click to rename"
+    },
+    "Fixed": {
+      "foreground": "Foreground and roofs",
+      "tokens": "Tokens",
+      "drawings": "Foundry drawings",
+      "tiles": "Tiles",
+      "background": "Background"
+    },
+    "Action": {
+      "undo": "Undo",
+      "redo": "Redo",
+      "add": "Add a layer",
+      "toTile": "Convert to a tile",
+      "wallsLines": "Build walls along the lines",
+      "wallsOutline": "Build walls around the painted area",
+      "clear": "Clear the layer",
+      "remove": "Delete the layer"
+    },
+    "Key": {
+      "smaller": "Smaller brush",
+      "larger": "Larger brush",
+      "redo": "Redo",
+      "finish": "Close the polygon",
+      "cancel": "Cancel the current stroke"
+    },
+    "Panel": { "Show": "Show the painter panel" },
+    "Setting": {
+      "Resolution": {
+        "Name": "Paint sharpness",
+        "Hint": "Pixels of paint per pixel of scene, on this computer only. Lower it if painting feels slow, or raise it if you zoom in a lot.",
+        "Auto": "Automatic, by scene size"
+      }
+    },
+    "Warn": {
+      "Locked": "“{name}” is locked. Unlock it or select another layer.",
+      "Hidden": "“{name}” is hidden. Show it or select another layer.",
+      "Empty": "There is nothing on this layer yet."
+    },
+    "Error": {
+      "Save": "Your last changes could not be saved, so the scene was set back to its last saved state. Details are in the console (F12).",
+      "Upload": "The layer could not be uploaded, so it was left as it is."
+    },
+    "Done": { "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
+    "Confirm": {
+      "WallsTitle": "Build walls",
+      "Walls": "This makes {count} walls, which can slow down vision and lighting. Build them anyway?"
+    }
+  }
+}

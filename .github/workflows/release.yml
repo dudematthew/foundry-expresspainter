@@ -1,0 +1,36 @@
+name: Release
+
+# `npm version patch` and `git push --follow-tags` start this.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      FOUNDRY_RELEASE_TOKEN: ${{ secrets.FOUNDRY_RELEASE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check that the tag and the links are right
+        run: |
+          [ "$TAG" = "v$(node -p "require('./package.json').version")" ] || { echo "::error::Tag $TAG does not match package.json. Use npm version."; exit 1; }
+          node -p "require('./package.json').repository.url" | grep -qiF "/$GITHUB_REPOSITORY.git" || { echo "::error::repository in package.json is not $GITHUB_REPOSITORY, so Foundry could not find the download."; exit 1; }
+      - run: npm ci
+      - run: npm run check
+      - run: npm run package
+      - name: Create the GitHub release
+        run: gh release create "$TAG" dist/module.json dist/module.zip --title "$TAG" --generate-notes --verify-tag
+      # Skipped until the package is accepted on foundryvtt.com and its token is added as a repository secret.
+      - name: Announce on foundryvtt.com
+        if: env.FOUNDRY_RELEASE_TOKEN != ''
+        run: node scripts/publish-foundry.mjs
