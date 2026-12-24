@@ -28,22 +28,34 @@ Copying works with *clips*: a group of items with their positions, eraser marks 
 
 A flattened layer can still be painted on, erased, moved as a whole, converted to a tile and given walls around it. Only its single items are gone: they can't be picked up as *Whole strokes*, recolored or turned into walls along their lines.
 
-## 0.4: Stamps (released with 0.3)
+## Stamps (released with 0.3)
 
 - [x] Save a clip (a table, a tree, a campfire) as a stamp with a name and a thumbnail
 - [x] A stamp panel: pick one, then click to place it on any scene
 
+## 0.4: Walls
+
+- [x] A *Walls* switch: see the walls, and let every tool work on them along with the paint
+- [x] The eraser cuts walls, and a selection takes them along, also as a copy or a stamp
+- [x] Choose the kind of wall that shapes get
+- [x] A tool for doors and windows, for any wall in the scene
+- [x] Say so when walls are left behind, and offer to take them along
+
+**Position, not memory.** Nothing remembers which wall belongs to which paint. Walls are things lying on the map, and a tool affects whatever is under it. A link would have to be kept up to date through every change in Foundry's own Walls controls, and would sooner or later promise something that isn't true. So there is one rule to learn: if you can see the walls, your tools touch them. Everything else about walls is left to Foundry.
+
+## 0.5: Small things
+
+- [ ] Bucket fill
+- [ ] Duplicate and merge layers
+- [ ] Paint only inside a selection, as with a stencil
+- [ ] Text labels
+- [ ] Share stamps between worlds
+
 ## Next
 
-- [ ] Dungeon brush: corridors and rooms that join up, with walls around the outside only
-- [ ] Use less memory: keep only the layer being edited in full
-- [ ] Paint only inside a selection, as with a stencil
-- [ ] Share stamps between worlds
 - [ ] Scatter brush: trees, rocks and rubble with random size and rotation
-- [ ] Doors: turn a piece of a built wall into a door
-- [ ] Duplicate and merge layers
-- [ ] Bucket fill
-- [ ] Text labels
+- [ ] Use less memory: keep only the layer being edited in full
+- [ ] Dungeon brush: corridors and rooms that join up, with walls around the outside only
 
 ## 0.7: Drawing tablets
 
@@ -68,7 +80,6 @@ Express Painter is made for our own game first, and that runs on version 13. Ver
 - Reveal layers: hide a room and uncover it as the party explores
 - Players drawing, with the GM's permission
 - Paint as lights or regions, such as lava that glows and hurts
-- Walls that move with the paint
 - Animated water and lava
 
 ## Known limits
