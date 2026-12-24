@@ -28,17 +28,12 @@ Copying works with *clips*: a group of items with their positions, eraser marks 
 
 A flattened layer can still be painted on, erased, moved as a whole, converted to a tile and given walls around it. Only its single items are gone: they can't be picked up as *Whole strokes*, recolored or turned into walls along their lines.
 
-## 0.4: Stamps
+## 0.4: Stamps (released with 0.3)
 
 - [x] Save a clip (a table, a tree, a campfire) as a stamp with a name and a thumbnail
 - [x] A stamp panel: pick one, then click to place it on any scene
 
-## 0.5: Foundry 14
-
-- [ ] Check draw order, tiles, walls and saving against version 14
-- [ ] Raise the version limit in `src/module.json`
-
-## After 0.5
+## Next
 
 - [ ] Dungeon brush: corridors and rooms that join up, with walls around the outside only
 - [ ] Use less memory: keep only the layer being edited in full
@@ -59,6 +54,14 @@ Pen pressure already works for Ink, Pencil and Chalk. Nice to have on top:
 - [ ] Optional pressure for Paint and the eraser, off by default
 - [ ] Pressure changes opacity
 
+## Last: Foundry 14
+
+Express Painter is made for our own game first, and that runs on version 13. Version 14 comes when we move there, or before promoting the module to others.
+
+- [ ] Decide which floor paint belongs to, now that scenes can have levels
+- [ ] Check draw order, tiles, walls and saving against version 14
+- [ ] Raise the version limit in `src/module.json`
+
 ## Ideas, not planned yet
 
 - A per-layer switch to flatten automatically, if sessions show the same kind of layer being flattened every time
@@ -71,7 +74,7 @@ Pen pressure already works for Ink, Pencil and Chalk. Nice to have on top:
 ## Known limits
 
 - **Browsers:** tested in Chrome only. Firefox, Safari and touch screens are unknown, and soft edges may be missing in older versions of Safari.
-- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing. Keeping only the layer being edited in full could halve this, see *After 0.5*.
+- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing. Keeping only the layer being edited in full could halve this, see *Next*.
 - **Scene size:** strokes are saved in the scene, about half a megabyte per 2,000, and Foundry loads every scene when the world starts. *Flatten* solves this for finished layers.
 - **Secrecy:** GM-only layers aren't drawn for players, but their data reaches the players' browsers. Fixing that means storing them somewhere else.
 - **Undo** is forgotten when the page is reloaded.
