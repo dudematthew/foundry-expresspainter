@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- **Walls** switch (Shift+W), which replaces *Build walls*. While it is on you see the scene's walls, and your tools work on them along with the paint: shapes get walls, the eraser cuts them, and what you select takes its walls along when it is moved, turned, resized, copied or deleted. While it is off, walls are left alone
+- Choose what kind of walls shapes get: basic, terrain, invisible, ethereal or window
+- New tool *Doors and windows* (G): click a wall for an opening one square wide, or drag for another width. Works on any wall in the scene, and draws the door or window where the wall runs over your paint
+- Stamps keep their walls and doors, so a whole house can be a stamp
+- If walls stay behind when you move or delete paint, the panel says so and offers to take them along
+- Building walls twice in the same place no longer makes doubles, and rooms side by side share the wall between them
+
 ## 0.3.0
 
 - The Move tool is now *Select and move*: drag a box or a lasso around any part of the picture and move, copy, turn, resize or erase just that, straight through whatever it was drawn with

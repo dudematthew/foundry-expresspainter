@@ -48,7 +48,7 @@ export class DragShapeTool implements Tool {
     this.easel.measure(null);
     const [width, height] = [Math.abs(end.x - start.x), Math.abs(end.y - start.y)];
     const visible = this.shape === "line" ? width + height > 2 : width > 2 && height > 2;
-    if (op && visible) this.easel.commit(op, [start, end], this.easel.options.walls);
+    if (op && visible) this.easel.commit(op, [start, end]);
     else this.easel.discard();
   }
 
@@ -116,7 +116,7 @@ export class PolygonTool implements Tool {
     const op = shapeOp(this.easel, "polygon");
     const points = this.#points;
     this.#points = [];
-    if (op && points.length > 2) this.easel.commit(op, points, this.easel.options.walls);
+    if (op && points.length > 2) this.easel.commit(op, points);
     else this.easel.discard();
   }
 
@@ -176,7 +176,7 @@ export class FreeShapeTool implements Tool {
     // Fewer points make a rounder, calmer outline.
     const points = simplify(this.#points, (1 + 4 * this.easel.options.smooth) / this.easel.zoom, true);
     this.#points = [];
-    if (op && points.length > 2) this.easel.commit(op, points, this.easel.options.walls);
+    if (op && points.length > 2) this.easel.commit(op, points);
     else this.easel.discard();
   }
 

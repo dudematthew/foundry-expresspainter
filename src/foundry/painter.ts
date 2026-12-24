@@ -7,6 +7,7 @@ import { tidy } from "../core/tidy";
 import type { Well } from "../core/recolor";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
+import { cutWalls, wallsOn, zonesOf, type CutWalls } from "../core/wallcut";
 import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
 import { createStrokeTool, isToolName, TOOLS } from "../tools";
 import type { Easel, OpDraft, Tool } from "../tools/tool";
@@ -14,14 +15,16 @@ import { PainterPanel } from "../ui/panel";
 import { isFreehand, options, sizeKey, stepSize, view } from "../ui/state.svelte";
 import { Arranger, type ArrangerHost } from "./arranger";
 import { LAYER_NAME, MODULE_ID, t } from "./constants";
-import { flattenLayer, layerToTile, layerToWalls, wallData } from "./convert";
+import { flattenLayer, layerToTile, layerToWalls, newWalls } from "./convert";
 import { Draft } from "./draft";
 import { LayerView } from "./layer-view";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
 import { PointerInput, type PointerTarget } from "./pointer";
+import { Opener } from "./opener";
 import { Stamper, thumbnail } from "./stamper";
 import { stamps } from "./stamps";
 import { PaintStore } from "./store";
+import { WallView } from "./wall-view";
 
 /** An eyedropper, with its tip where you click. */
 const PIPETTE = `url("data:image/svg+xml,${encodeURIComponent(
@@ -31,6 +34,8 @@ const PIPETTE = `url("data:image/svg+xml,${encodeURIComponent(
 /** How close to the grid something has to get to click into place, in screen pixels. */
 const MAGNET = 8;
 
+const isEraser = (op: OpDraft): boolean => op.k === "stroke" && !!op.erase;
+
 /** Another GM's stroke disappears if nothing is heard of it for this long. */
 const LIVE_TIMEOUT = 5000;
 
@@ -39,6 +44,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly options = options;
   readonly items = new Arranger(this);
   readonly stamp = new Stamper(this);
+  readonly walls = new WallView(() => (this.#seesWalls ? this.#store!.docs.walls.values() : []), () => this.zoom);
+  readonly openings = new Opener(this, (point, reach) => this.items.pick(point, reach)?.layer ?? null);
   readonly #views = new Map<string, LayerView>();
   readonly #expiry = new Map<string, number>();
   readonly #pointer = new PointerInput(this, () => this.#origin);
@@ -80,6 +87,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     store.onChange = () => this.#sync();
     this.#sync();
 
+    this.walls.open(overlay, sceneRect);
+    store.docs.onWalls = () => this.walls.redraw();
     this.items.open(overlay, sceneRect);
     this.#cursor = overlay.addChild(new PIXI.Graphics());
     this.#label = overlay.addChild(new foundry.canvas.containers.PreciseText("", CONFIG.canvasTextStyle.clone()));
@@ -89,12 +98,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   close(): void {
     // Foundry may have torn down the sprites already, so from here on nothing may be redrawn.
-    if (this.#store) this.#store.onChange = () => {};
+    if (this.#store) this.#store.onChange = this.#store.docs.onWalls = () => {};
     this.#closing = true;
     this.cancel();
     this.#closing = false;
     this.items.close();
     this.stamp.hide();
+    this.walls.close();
     if (this.#box) this.#box.onLoad = () => {};
     this.#views.forEach((v) => v.destroy());
     this.#views.clear();
@@ -104,12 +114,15 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   activate(): void {
+    this.#active = true;
     this.#pointer.start();
     this.onToolChange();
     this.showPanel();
   }
 
   deactivate(): void {
+    this.#active = false;
+    this.walls.redraw();
     this.#pointer.stop();
     this.cancel();
     this.leave();
@@ -125,6 +138,35 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   get #tool(): Tool | undefined {
     return view.tool === "move" && options.whole ? this.#strokes : this.#tools[view.tool];
   }
+
+  #active = false;
+
+  /** Only the GM can get here, so players never see them. */
+  get #seesWalls(): boolean {
+    return this.#active && options.walls && !!this.#store;
+  }
+
+  /** Switch between leaving walls alone, and seeing them and working on them too. */
+  setWalls(walls: boolean): void {
+    this.cancelStroke();
+    options.walls = walls;
+    this.walls.redraw();
+  }
+
+  offer(kind: "move" | "erase" | "layer", count: number, accept: () => void): void {
+    this.#offered = this.#store?.latest;
+    view.offer = {
+      kind, count,
+      accept: () => {
+        view.offer = null;
+        accept();
+        this.setWalls(true);
+      },
+    };
+  }
+
+  /** The change that the offer is about. */
+  #offered: object | undefined;
 
   #closing = false;
   /** Is a picture still on its way? */
@@ -169,6 +211,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       heavy: Object.keys(doc.layers).filter((id) => isHeavy(Object.values(doc.ops[id] ?? {}))),
       selected: selected ?? stack.find((row) => row.kind === "paint")?.id ?? null,
     });
+    if (view.offer && this.#store.latest !== this.#offered) view.offer = null;
     this.#tool?.refresh?.();
   }
 
@@ -196,6 +239,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   onPan(): void {
     this.#drawCursor();
     this.items.redraw();
+    this.walls.redraw();
   }
 
   /** Players don't even draw a layer that is for the GM. */
@@ -213,6 +257,9 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     const name = ui.controls.control?.name === LAYER_NAME ? ui.controls.tool?.name : undefined;
     if (isToolName(name)) view.tool = name;
     view.sampling = false;
+    // There is nothing to put a door into as long as you can't see the walls.
+    if (view.tool === "door") options.walls = true;
+    this.walls.redraw();
     this.items.hover(null);
     this.setCursor("crosshair");
     this.#drawCursor();
@@ -450,7 +497,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   begin(erasing: boolean): boolean {
     const store = this.#store;
     if (!store) return false;
-    if (!view.selected && erasing) return false;
+    // Walls can be erased where nothing is painted yet.
+    if (!view.selected && erasing && !options.walls) return false;
     const meta = this.target();
     if (!meta) return false;
     const id = view.selected!;
@@ -478,22 +526,40 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   show(op: OpDraft, points: Point[], dirty?: Rect): void {
     this.#draft?.show(op, points, dirty);
+    if (isEraser(op) && options.walls) this.#cutting ||= requestAnimationFrame(() => this.#showCut(op, points));
   }
 
-  commit(draftOp: OpDraft, points: Point[], walls = false): void {
+  #cutting = 0;
+
+  /** Show the walls with a gap where the eraser goes. */
+  #showCut(op: OpDraft, points: Point[]): void {
+    this.#cutting = 0;
+    if (!this.#draft) return;
+    const cut = this.#cutBy(op, points);
+    this.walls.preview(cut && { before: cut.before, after: cut.left });
+  }
+
+  #cutBy(op: OpDraft, points: Point[]): CutWalls | null {
+    if (op.k !== "stroke" || !options.walls || !this.#store) return null;
+    const cut = cutWalls(this.#store.docs.walls.values(), [{ line: points, reach: op.size / 2 }], () => foundry.utils.randomID());
+    return cut.before.length ? cut : null;
+  }
+
+  commit(draftOp: OpDraft, points: Point[]): void {
     const [draft, store] = [this.#draft, this.#store];
     this.#draft = null;
     if (!draft || !store) return;
     draft.stop();
     cancelLive();
     const op = { ...draftOp, t: store.clock(draft.layer)(), pts: encodePoints(points) } as Op;
-    if (draftOp.k === "stroke" && draftOp.erase) return this.#commitErasing(draft, store, op);
-    const segments = walls ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
-    store.commit([setOp(draft.layer, draft.id, op)], segments.length ? [wallData(segments)] : []);
+    if (isEraser(draftOp)) return this.#commitErasing(draft, store, op, this.#cutBy(draftOp, points));
+    const segments = options.walls && op.k === "shape" ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
+    const after = newWalls(store, segments);
+    store.commit([setOp(draft.layer, draft.id, op)], after.length ? [{ type: "Wall", before: [], after }] : []);
   }
 
   /** Save an eraser stroke, or rather what is left to save once everything it erased completely is gone. */
-  #commitErasing({ layer, id, surface }: Draft, store: PaintStore, op: Op): void {
+  #commitErasing({ layer, id, surface }: Draft, store: PaintStore, op: Op, cut: CutWalls | null): void {
     const tidied = tidy(surface.ops, prepareOp(id, op));
     const { needed } = tidied;
     // Rubbing on empty paper isn't worth an undo step, even if some old stroke could go on that occasion.
@@ -508,12 +574,14 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       const scene = store.scene.id!;
       window.setTimeout(() => sendLive({ scene, layer, id, op: null }), 500);
     }
-    if (patches.length) store.commit(patches);
+    if (patches.length || cut) store.commit(patches, cut ? [{ type: "Wall", before: cut.before, after: cut.left }] : []);
+    this.walls.preview(null);
   }
 
   discard(): void {
     const draft = this.#draft;
     this.#draft = null;
+    this.walls.preview(null);
     if (!draft) return;
     draft.discard();
     cancelLive();
@@ -635,11 +703,20 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   clearLayer(id: string): void {
-    this.#change(() => (this.#views.get(id)?.surface.ops.length ? [dropOps(id)] : []));
+    this.#withWalls(id, () => this.#change(() => (this.#views.get(id)?.surface.ops.length ? [dropOps(id)] : [])));
   }
 
   deleteLayer(id: string): void {
-    this.#change(() => dropLayer(id));
+    this.#withWalls(id, () => this.#change(() => dropLayer(id)));
+  }
+
+  /** Walls don't belong to a layer, so they stay when it goes. That is easy to forget, so point them out. */
+  #withWalls(id: string, remove: () => void): void {
+    const store = this.#store;
+    const zones = this.#views.get(id)?.surface.ops.flatMap((item) => zonesOf(item, this.#wallTolerance + 2)) ?? [];
+    const walls = store ? wallsOn(store.docs.walls.values(), zones) : [];
+    remove();
+    if (walls.length) this.offer("layer", walls.length, () => store!.amend([{ type: "Wall", before: walls, after: [] }]));
   }
 
   #change(plan: (layers: Record<string, LayerMeta>) => ReturnType<typeof moveLayer>): void {
@@ -669,6 +746,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   async toWalls(id: string, how: "lines" | "outline"): Promise<void> {
     this.cancel();
     await layerToWalls(this.#store!, this.#views.get(id)!.surface, how, this.#wallTolerance);
+    // Show what came of it.
+    this.setWalls(true);
   }
 }
 

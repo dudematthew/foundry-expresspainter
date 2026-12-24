@@ -15,8 +15,8 @@ export interface Easel {
   begin(erasing: boolean): boolean;
   /** Show work in progress. `dirty` is the part that changed, if the tool knows. */
   show(op: OpDraft, points: Point[], dirty?: Rect): void;
-  /** Keep the work, optionally with walls along it. */
-  commit(op: OpDraft, points: Point[], walls?: boolean): void;
+  /** Keep the work. With walls switched on, shapes get walls and the eraser cuts them. */
+  commit(op: OpDraft, points: Point[]): void;
   /** Throw the work in progress away. */
   discard(): void;
   /** @param halves  Also snap to the middle of squares and their sides, as Foundry does with tiles. */
@@ -27,6 +27,15 @@ export interface Easel {
   measure(size: { width: number; height?: number } | { angle: number } | null, at?: Point): void;
   readonly items: Items;
   readonly stamp: Stamping;
+  readonly openings: Openings;
+}
+
+/** Putting doors and windows into walls. Without a start, a click takes one square around the point. */
+export interface Openings {
+  /** Show what would change. False if there is no wall here. */
+  show(start: Point | null, at: Point, free: boolean): boolean;
+  hide(): void;
+  put(start: Point | null, at: Point, free: boolean): void;
 }
 
 /** Putting the chosen stamp somewhere. */
@@ -48,6 +57,9 @@ export interface Area {
   ids: Ids | null;
   /** One of the things in it, as it is while the outline is here. That tells if an undo has moved them. */
   sample?: Op | undefined;
+  /** The walls that go with it, and where the first of them is. */
+  walls?: Ids;
+  wallSample?: string | undefined;
   /** What it was before it was moved. */
   before?: Area | undefined;
 }

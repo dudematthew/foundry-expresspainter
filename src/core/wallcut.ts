@@ -1,0 +1,337 @@
+import { apply, type Matrix } from "./placement";
+import { isPicture } from "./materials";
+import { halfWidth, isErase, isFrame, type PreparedOp } from "./prepare";
+import { boundsOf, inPolygon, pad, segmentHits } from "./rect";
+import type { Point } from "./types";
+import type { Segment } from "./walls";
+
+/**
+ * Walls belong to nothing: they are things lying on the map. So a tool that touches walls asks only which parts
+ * of them are in the way, and everything else a wall knows (door, lock, sound) stays with its pieces.
+ */
+
+/** A Foundry wall as plain data, seen from the top-left corner of the scene like all paint. */
+export interface Wall {
+  _id: string;
+  c: Segment;
+  [key: string]: unknown;
+}
+
+/** Part of a wall, from 0 at its start to 1 at its end. */
+export type Interval = readonly [from: number, to: number];
+
+/** A place on the map: everything within an outline, or everything close to a line. */
+export type Zone = { outline: readonly Point[] } | { line: readonly Point[]; reach: number };
+
+/** A wall along the very edge of a selection belongs to it, as the edge of a room does. */
+const RIM = 2;
+/** Shorter pieces than this are only trouble. */
+const SHORTEST = 3;
+
+const lengthOf = ([x1, y1, x2, y2]: Segment): number => Math.hypot(x2 - x1, y2 - y1);
+const at = ([x1, y1, x2, y2]: Segment, t: number): Point => ({ x: x1 + (x2 - x1) * t, y: y1 + (y2 - y1) * t });
+
+/** The parts of a wall that are in a zone. */
+export function partsIn(c: Segment, zone: Zone): Interval[] {
+  return "outline" in zone ? partsInside(c, zone.outline) : partsNear(c, zone.line, zone.reach);
+}
+
+function partsInside(c: Segment, outline: readonly Point[]): Interval[] {
+  const [a, b] = [at(c, 0), at(c, 1)];
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const square = dx * dx + dy * dy;
+  if (!square || !outline.length) return [];
+  const cuts = new Set([0, 1]);
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length]!;
+    const [ex, ey] = [q.x - p.x, q.y - p.y];
+    const cross = dx * ey - dy * ex;
+    if (Math.abs(cross) > 1e-9) {
+      const t = ((p.x - a.x) * ey - (p.y - a.y) * ex) / cross;
+      const u = ((p.x - a.x) * dy - (p.y - a.y) * dx) / cross;
+      if (t > 0 && t < 1 && u >= -1e-6 && u <= 1 + 1e-6) cuts.add(t);
+    }
+    // Where an edge runs along the wall, its corners are what divides it.
+    const along = ((p.x - a.x) * dx + (p.y - a.y) * dy) / square;
+    const foot = at(c, along);
+    if (along > 0 && along < 1 && Math.hypot(foot.x - p.x, foot.y - p.y) <= RIM) cuts.add(along);
+  });
+  const stops = [...cuts].sort((x, y) => x - y);
+  const inside: Interval[] = [];
+  for (let i = 1; i < stops.length; i++) {
+    const middle = at(c, (stops[i - 1]! + stops[i]!) / 2);
+    if (inPolygon(middle, outline) || distanceTo(middle, outline, true) <= RIM) inside.push([stops[i - 1]!, stops[i]!]);
+  }
+  return tidyParts(inside, Math.sqrt(square));
+}
+
+function partsNear(c: Segment, line: readonly Point[], reach: number): Interval[] {
+  const parts: Interval[] = [];
+  if (line.length === 1) line = [line[0]!, line[0]!];
+  for (let i = 1; i < line.length; i++) {
+    const part = partInCapsule(c, line[i - 1]!, line[i]!, reach);
+    if (part) parts.push(part);
+  }
+  return tidyParts(parts, lengthOf(c));
+}
+
+/** Where a wall is within reach of one straight piece of a stroke. That is a single part, since the shape is convex. */
+function partInCapsule(c: Segment, p: Point, q: Point, reach: number): Interval | null {
+  const found: number[] = [];
+  const add = (from: number, to: number) => {
+    const [t0, t1] = [Math.max(0, from), Math.min(1, to)];
+    if (t0 <= t1) found.push(t0, t1);
+  };
+  const [ax, ay, bx, by] = c;
+  const [dx, dy] = [bx - ax, by - ay];
+  const square = dx * dx + dy * dy;
+  if (!square) return null;
+  for (const { x, y } of [p, q]) {
+    const half = ((x - ax) * dx + (y - ay) * dy) / square;
+    const rest = half * half - ((x - ax) ** 2 + (y - ay) ** 2 - reach * reach) / square;
+    if (rest >= 0) add(half - Math.sqrt(rest), half + Math.sqrt(rest));
+  }
+  const length = Math.hypot(q.x - p.x, q.y - p.y);
+  if (length) {
+    // The straight part in between: along the piece from 0 to its length, and across it within reach.
+    const [ux, uy] = [(q.x - p.x) / length, (q.y - p.y) / length];
+    let [t0, t1] = [0, 1];
+    const clip = (start: number, speed: number, low: number, high: number) => {
+      if (Math.abs(speed) < 1e-12) {
+        if (start < low || start > high) t1 = -1;
+        return;
+      }
+      const [s, e] = [(low - start) / speed, (high - start) / speed];
+      t0 = Math.max(t0, Math.min(s, e));
+      t1 = Math.min(t1, Math.max(s, e));
+    };
+    clip((ax - p.x) * ux + (ay - p.y) * uy, dx * ux + dy * uy, 0, length);
+    clip((ay - p.y) * ux - (ax - p.x) * uy, dy * ux - dx * uy, -reach, reach);
+    if (t0 <= t1) add(t0, t1);
+  }
+  return found.length ? [Math.min(...found), Math.max(...found)] : null;
+}
+
+function distanceTo(p: Point, line: readonly Point[], closed: boolean): number {
+  let least = Infinity;
+  for (let i = closed ? 0 : 1; i < line.length; i++) {
+    const a = line[(i || line.length) - 1]!;
+    const b = line[i]!;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const square = dx * dx + dy * dy;
+    const t = square ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / square)) : 0;
+    least = Math.min(least, Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy));
+  }
+  return least;
+}
+
+/** Join parts that touch, and leave out crumbs: tiny parts, and tiny gaps between them or at the ends. */
+function tidyParts(parts: Interval[], length: number): Interval[] {
+  const crumb = SHORTEST / length;
+  const joined: Array<[number, number]> = [];
+  for (const [from, to] of [...parts].sort((a, b) => a[0] - b[0])) {
+    const last = joined.at(-1);
+    if (last && from - last[1] < crumb) last[1] = Math.max(last[1], to);
+    else joined.push([from < crumb ? 0 : from, to]);
+  }
+  for (const part of joined) if (part[1] > 1 - crumb) part[1] = 1;
+  return joined.filter(([from, to]) => to - from >= crumb || (from === 0 && to === 1));
+}
+
+const rest = (parts: readonly Interval[]): Interval[] => {
+  const stops = [0, ...parts.flat(), 1];
+  const left: Interval[] = [];
+  for (let i = 0; i < stops.length; i += 2) if (stops[i + 1]! > stops[i]!) left.push([stops[i]!, stops[i + 1]!]);
+  return left;
+};
+
+/** Foundry walls have whole-pixel coordinates. */
+const whole = ([a, b, c, d]: readonly number[]): Segment => [Math.round(a!), Math.round(b!), Math.round(c!), Math.round(d!)];
+
+function piece(c: Segment, [from, to]: Interval): Segment {
+  const [a, b] = [at(c, from), at(c, to)];
+  return whole([a.x, a.y, b.x, b.y]);
+}
+
+export interface CutWalls {
+  /** The walls that were in the way, as they were. */
+  before: Wall[];
+  /** What is left of them outside. */
+  left: Wall[];
+  /** The parts inside. */
+  taken: Wall[];
+}
+
+/**
+ * Divide walls at the edge of some zones.
+ * A wall that is completely inside keeps its id, and so does the first piece of one that is not.
+ */
+export function cutWalls(walls: Iterable<Wall>, zones: readonly Zone[], newId: () => string): CutWalls {
+  const result: CutWalls = { before: [], left: [], taken: [] };
+  const places = measured(zones);
+  for (const wall of walls) {
+    const parts = partsInAny(wall.c, places);
+    if (!parts.length) continue;
+    result.before.push(wall);
+    const left = rest(parts);
+    left.forEach((part, i) => result.left.push({ ...wall, _id: i ? newId() : wall._id, c: piece(wall.c, part) }));
+    for (const part of parts) {
+      result.taken.push(left.length ? { ...wall, _id: newId(), c: piece(wall.c, part) } : wall);
+    }
+  }
+  return result;
+}
+
+export function moveWall(wall: Wall, matrix: Matrix): Wall {
+  const [a, b] = [apply(matrix, at(wall.c, 0)), apply(matrix, at(wall.c, 1))];
+  return { ...wall, c: whole([a.x, a.y, b.x, b.y]) };
+}
+
+/** The parts of new walls where none is yet, so that building twice changes nothing. */
+export function withoutDoubles(segments: readonly Segment[], walls: Iterable<Wall>): Segment[] {
+  const there = [...walls];
+  return segments.flatMap((c) => {
+    const length = lengthOf(c);
+    const along = (p: Point) => ((p.x - c[0]) * (c[2] - c[0]) + (p.y - c[1]) * (c[3] - c[1])) / length ** 2;
+    const doubles = there.flatMap((wall): Interval[] => {
+      const [a, b] = [at(wall.c, 0), at(wall.c, 1)];
+      const part = partInCapsule(c, a, b, 1.5);
+      if (!part) return [];
+      // No further than where the other wall ends.
+      const ends = [along(a), along(b)];
+      const [from, to] = [Math.max(part[0], Math.min(...ends)), Math.min(part[1], Math.max(...ends))];
+      // Where two walls merely cross, they share a few pixels. That is not a double.
+      return (to - from) * length > 8 || to - from > 0.9 ? [[from, to]] : [];
+    });
+    return rest(tidyParts(doubles, length)).map((part) => piece(c, part)).filter((c) => lengthOf(c) >= 1);
+  });
+}
+
+/** Where something painted is, for the walls on it. `slack` allows for walls that only roughly follow its edge. */
+export function zonesOf(item: PreparedOp, slack: number): Zone[] {
+  const { op, spine, closed, extent, cuts } = item;
+  if (isErase(op)) return [];
+  if (cuts.some(isFrame) || (op.k === "shape" && isPicture(op.fill))) return [{ outline: extent }];
+  const edge = { line: closed ? [...spine, spine[0]!] : spine, reach: halfWidth(item) + slack };
+  return op.k === "shape" && closed && op.fill ? [{ outline: spine }, edge] : [edge];
+}
+
+/** Zones with the space they take up, since most walls are nowhere near most of them. */
+const measured = (zones: readonly Zone[]) =>
+  zones.map((zone) => ({ zone, box: "outline" in zone ? pad(boundsOf(zone.outline), RIM + 1) : pad(boundsOf(zone.line), zone.reach + 1) }));
+
+const partsInAny = (c: Segment, zones: ReturnType<typeof measured>): Interval[] => {
+  const near = zones.filter(({ box }) => segmentHits(at(c, 0), at(c, 1), box));
+  return near.length ? tidyParts(near.flatMap(({ zone }) => partsIn(c, zone)), lengthOf(c)) : [];
+};
+
+/** The walls that are mostly in one of these zones. */
+export function wallsOn(walls: Iterable<Wall>, zones: readonly Zone[]): Wall[] {
+  const places = measured(zones);
+  return [...walls].filter(({ c }) => partsInAny(c, places).reduce((sum, [from, to]) => sum + to - from, 0) >= 0.8);
+}
+
+/* ---------------------------------------- Openings ---------------------------------------- */
+
+/** Walls joined end to end without a sharp corner, to be treated as one long wall. */
+export interface Chain {
+  /** In order, each with whether it runs against the direction of the chain. */
+  links: Array<{ wall: Wall; reversed: boolean; from: number; to: number }>;
+  length: number;
+  closed: boolean;
+}
+
+/** A bend sharper than this ends a chain, because a door doesn't go around a corner. */
+const SHARP = Math.PI / 5;
+
+/** The wall under a point, if there is one within reach, and where on it that is. */
+export function wallAt(walls: Iterable<Wall>, p: Point, reach: number): Wall | null {
+  let [best, least]: [Wall | null, number] = [null, reach];
+  for (const wall of walls) {
+    const distance = distanceTo(p, [at(wall.c, 0), at(wall.c, 1)], false);
+    if (distance < least) [best, least] = [wall, distance];
+  }
+  return best;
+}
+
+export function chainOf(walls: Iterable<Wall>, start: Wall): Chain {
+  const all = [...walls];
+  const used = new Set([start._id]);
+  const ends = (wall: Wall, reversed: boolean) => (reversed ? [at(wall.c, 1), at(wall.c, 0)] : [at(wall.c, 0), at(wall.c, 1)]) as [Point, Point];
+  const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) <= 1.5;
+  let closed = false;
+  /** The one wall that goes on from the end of another. With two of them, there is no telling which. */
+  const next = (wall: Wall, reversed: boolean) => {
+    const [from, end] = ends(wall, reversed);
+    const joined = all.flatMap((other) => {
+      if (other === wall) return [];
+      const [a, b] = ends(other, false);
+      return near(a, end) ? [{ wall: other, reversed: false }] : near(b, end) ? [{ wall: other, reversed: true }] : [];
+    });
+    if (joined.length !== 1) return null;
+    const [a, b] = ends(joined[0]!.wall, joined[0]!.reversed);
+    const bend = Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(end.y - from.y, end.x - from.x);
+    if (Math.abs(Math.atan2(Math.sin(bend), Math.cos(bend))) > SHARP) return null;
+    if (used.has(joined[0]!.wall._id)) {
+      closed ||= joined[0]!.wall === start;
+      return null;
+    }
+    used.add(joined[0]!.wall._id);
+    return joined[0]!;
+  };
+  const links = [{ wall: start, reversed: false }];
+  for (let link = next(start, false); link; link = next(link.wall, link.reversed)) links.push(link);
+  // Backwards is forwards along the turned walls.
+  if (!closed) for (let link = next(start, true); link; link = next(link.wall, link.reversed)) links.unshift({ wall: link.wall, reversed: !link.reversed });
+  let length = 0;
+  return {
+    links: links.map((link) => ({ ...link, from: length, to: (length += lengthOf(link.wall.c)) })),
+    closed,
+    get length() {
+      return length;
+    },
+  };
+}
+
+/** The point at some distance along a chain. */
+export function pointOn({ links }: Chain, distance: number): Point {
+  const link = links.find(({ to }) => distance <= to) ?? links.at(-1)!;
+  const t = Math.min(1, Math.max(0, (distance - link.from) / (link.to - link.from)));
+  return at(link.wall.c, link.reversed ? 1 - t : t);
+}
+
+/** How far along a chain the place closest to a point is. */
+export function distanceOn({ links }: Chain, p: Point): number {
+  let [best, least] = [0, Infinity];
+  for (const { wall, reversed, from, to } of links) {
+    const [x1, y1, x2, y2] = wall.c;
+    const square = (x2 - x1) ** 2 + (y2 - y1) ** 2;
+    const t = square ? Math.min(1, Math.max(0, ((p.x - x1) * (x2 - x1) + (p.y - y1) * (y2 - y1)) / square)) : 0;
+    const foot = at(wall.c, t);
+    const distance = Math.hypot(foot.x - p.x, foot.y - p.y);
+    if (distance < least) [best, least] = [from + (reversed ? 1 - t : t) * (to - from), distance];
+  }
+  return best;
+}
+
+/** Replace a stretch of a chain by one straight wall with other properties. */
+export function openWall(chain: Chain, from: number, to: number, look: Record<string, unknown>, newId: () => string): { before: Wall[]; after: Wall[]; opening: Wall } | null {
+  if (to - from < SHORTEST) return null;
+  const before: Wall[] = [];
+  const after: Wall[] = [];
+  for (const link of chain.links) {
+    const length = link.to - link.from;
+    const inside: Interval = [Math.max(0, (from - link.from) / length), Math.min(1, (to - link.from) / length)];
+    if (inside[1] - inside[0] <= 1e-6) continue;
+    const { wall, reversed } = link;
+    const [part] = tidyParts([reversed ? [1 - inside[1], 1 - inside[0]] : inside], length);
+    if (!part) continue;
+    before.push(wall);
+    rest([part]).forEach((left, i) => after.push({ ...wall, _id: i ? newId() : wall._id, c: piece(wall.c, left) }));
+  }
+  if (!before.length) return null;
+  const [a, b] = [pointOn(chain, from), pointOn(chain, to)];
+  const kept = before.find((wall) => !after.some(({ _id }) => _id === wall._id));
+  const opening: Wall = { ...(kept ?? before[0]!), ...look, _id: kept?._id ?? newId(), c: whole([a.x, a.y, b.x, b.y]) };
+  return { before, after: [...after, opening], opening };
+}

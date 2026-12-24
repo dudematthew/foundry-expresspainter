@@ -10,6 +10,7 @@
       "ellipse": "Ellipse",
       "polygon": "Polygon",
       "free": "Freeform Area",
+      "door": "Doors and windows",
       "stamp": "Stamp"
     },
     "Tip": {
@@ -22,6 +23,7 @@
       "ellipse": "Alt makes a circle. Shift ignores the grid.",
       "polygon": "Click each corner. Double-click or Enter closes the shape, and Ctrl+Z takes back a corner.",
       "free": "Trace the outline in one go. It closes by itself.",
+      "door": "Point at a wall and click, or drag along it for another width. Works on any wall in the scene. Shift ignores the grid.",
       "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid."
     },
     "Help": {
@@ -47,6 +49,8 @@
       "back": "Take back a corner",
       "place": "Place",
       "turnStamp": "Turn",
+      "put": "Put into a wall, one square wide",
+      "wide": "Choose the width",
       "shortcut": "Shortcut"
     },
     "Keys": {
@@ -130,9 +134,31 @@
       "snap": "Snap to grid",
       "snapHint": "Hold Shift to ignore the grid for a moment",
       "whole": "Whole strokes",
-      "wholeHint": "Select strokes and shapes as you drew them, instead of cutting out a part of the picture. Needed for changing their color (Shift+V)",
-      "walls": "Build walls",
-      "wallsHint": "Add walls along every shape you draw"
+      "wholeHint": "Select strokes and shapes as you drew them, instead of cutting out a part of the picture. Needed for changing their color (Shift+V)"
+    },
+    "Wall": {
+      "Heading": "Walls",
+      "hint": "See the scene's walls and work on them too: shapes get walls, the eraser cuts them, and what you select takes its walls along. Players never see these lines (Shift+W)",
+      "type": "Kind of wall",
+      "typeHint": "The kind of wall that shapes get. These are Foundry's own kinds",
+      "normal": "Basic",
+      "terrain": "Terrain",
+      "invisible": "Invisible",
+      "ethereal": "Ethereal",
+      "window": "Window",
+      "Stay": { "one": "1 wall stays where it was.", "many": "{count} walls stay where they were." },
+      "Offer": { "move": "Take along", "remove": "Remove too" }
+    },
+    "Opening": {
+      "Label": "What to put into the wall",
+      "door": "Door",
+      "doorHint": "A door that players can open",
+      "secret": "Secret",
+      "secretHint": "A secret door. Nothing is drawn, so players won't notice",
+      "window": "Window",
+      "windowHint": "Can be looked through from close by",
+      "wall": "Wall",
+      "wallHint": "Turns a door or window back into plain wall"
     },
     "Layer": {
       "Heading": "Layers",
@@ -185,6 +211,7 @@
       "cancel": "Cancel the current stroke or selection",
       "duplicate": "Duplicate the selection",
       "whole": "Select paint or whole strokes",
+      "walls": "Walls on or off",
       "sample": "Eyedropper",
       "pasteInPlace": "Paste in the same place",
       "nudgeLeft": "Move the selection left",
@@ -206,11 +233,13 @@
       "NothingHere": "“{name}” has no paint here.",
       "NoPaint": "There is nothing to take a color from here.",
       "Empty": "There is nothing on this layer yet.",
+      "WallsThere": "There are walls here already.",
       "Flat": "This layer is already flat.",
       "LargeStamp": "That is too much for one stamp. Flatten the layer first, or select less.",
       "Changed": "Someone changed the layer in the meantime, so it was left as it is."
     },
     "Error": {
+      "Walls": "The walls or tiles could not be changed. Details are in the console (F12).",
       "Stamp": "The stamp could not be saved. Only users who may change the world's settings can do that.",
       "Save": "Your last changes could not be saved, so the scene was set back to its last saved state. Details are in the console (F12).",
       "Upload": "The layer could not be uploaded, so it was left as it is."

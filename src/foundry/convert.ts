@@ -5,10 +5,13 @@ import { paintsOf, sameOp } from "../core/prepare";
 import { pad } from "../core/rect";
 import type { Surface } from "../core/surface";
 import type { Op } from "../core/types";
+import { withoutDoubles, type Wall } from "../core/wallcut";
+import { options } from "../ui/state.svelte";
 import { PaintMask, wallsAlongLines, wallsAroundPaint, type Segment } from "../core/walls";
 import { MODULE_ID, t } from "./constants";
 import { placeInScene } from "./layer-view";
-import type { Creation, PaintStore } from "./store";
+import type { PaintStore } from "./store";
+import { lookOfType } from "./wall-types";
 
 /** Larger textures than this don't load on every graphics card. */
 const MAX_TEXTURE = 8192;
@@ -43,7 +46,7 @@ export async function layerToTile(store: PaintStore, id: string, surface: Surfac
     alpha: meta.opacity,
     hidden: meta.gm || !meta.visible,
   };
-  store.commit(dropLayer(id), [{ type: "Tile", data: [tile] }]);
+  store.commit(dropLayer(id), [{ type: "Tile", before: [], after: [tile] }]);
   ui.notifications.info(t("Done.Tile", { name: meta.name }));
 }
 
@@ -111,19 +114,16 @@ export async function layerToWalls(
     });
     if (!go) return;
   }
-  store.commit([], [wallData(walls)]);
-  ui.notifications.info(t("Done.Walls", { count: String(walls.length) }));
+  const after = newWalls(store, walls);
+  if (!after.length) return void ui.notifications.info(t("Warn.WallsThere"));
+  store.commit([], [{ type: "Wall", before: [], after }]);
+  ui.notifications.info(t("Done.Walls", { count: String(after.length) }));
 }
 
-export function wallData(segments: Segment[]): Creation {
-  const { sceneX, sceneY } = canvas.dimensions!;
-  return {
-    type: "Wall",
-    data: segments.map(([x1, y1, x2, y2]) => ({
-      _id: foundry.utils.randomID(),
-      c: [x1 + sceneX, y1 + sceneY, x2 + sceneX, y2 + sceneY].map(Math.round),
-    })),
-  };
+/** Walls of the chosen kind, leaving out where there are some already. */
+export function newWalls(store: PaintStore, segments: Segment[]): Wall[] {
+  const look = lookOfType(options.wallType);
+  return withoutDoubles(segments, store.docs.walls.values()).map((c) => ({ _id: foundry.utils.randomID(), c, ...look }));
 }
 
 /** Save a picture in the world's own folder, which unlike the module's folder survives updates and moves with the world. */

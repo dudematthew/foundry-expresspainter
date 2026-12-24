@@ -19,6 +19,11 @@ export const apply = ([a, b, c, d, e, f]: Matrix, p: Point): Point => ({
   y: b * p.x + d * p.y + f,
 });
 
+/** First one change, then another. */
+export const chained = ([a, b, c, d, e, f]: Matrix, [p, q, r, s, t, u]: Matrix): Matrix => [
+  p * a + r * b, q * a + s * b, p * c + r * d, q * c + s * d, p * e + r * f + t, q * e + s * f + u,
+];
+
 export const translation = (x: number, y: number): Matrix => [1, 0, 0, 1, x, y];
 
 export function rotation(center: Point, angle: number): Matrix {

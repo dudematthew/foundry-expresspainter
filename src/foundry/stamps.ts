@@ -30,7 +30,7 @@ export const stamps = {
   /** Read what is saved and tell the panel. */
   refresh(): void {
     known = (game.settings.get(MODULE_ID, KEY) ?? {}) as Record<string, Stamp>;
-    view.stamps = Object.entries(known).map(([id, { name, thumb }]) => ({ id, name, thumb }));
+    view.stamps = Object.entries(known).map(([id, { name, thumb, clip }]) => ({ id, name, thumb, walls: !!clip.walls?.length }));
   },
 
   async add(clip: Clip, thumb: string): Promise<void> {

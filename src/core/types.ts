@@ -58,6 +58,8 @@ export interface ShapeOp extends BaseOp {
   fill?: Paint;
   line?: Paint;
   width: number;
+  /** A door or window that was drawn along with a real one, and goes when that is changed. */
+  opening?: boolean;
   /** As a cut: keep what is inside and take away the rest. */
   outside?: boolean;
 }

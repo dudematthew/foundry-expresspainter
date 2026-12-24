@@ -9,10 +9,10 @@
 
 {#if view.stamps.length}
   <div class="stamps" role="radiogroup" aria-label={t("Stamp.Heading")}>
-    {#each view.stamps as { id, name, thumb } (id)}
+    {#each view.stamps as { id, name, thumb, walls } (id)}
       <button type="button" role="radio" aria-checked={options.stamp === id} aria-label={name} data-tooltip={name}
         class={{ on: options.stamp === id }} style:background-image={thumb ? `url("${thumb}")` : null}
-        onclick={() => (options.stamp = id)}>{thumb ? "" : name}</button>
+        onclick={() => (options.stamp = id)}>{thumb ? "" : name}{#if walls}<i class="fa-solid fa-block-brick" inert></i>{/if}</button>
     {/each}
   </div>
   {#if chosen}
@@ -52,6 +52,16 @@
     /* Light enough for dark strokes, which most stamps are made of. */
     background: #cfc6b4 center / 88% no-repeat;
     color: #222;
+    font-size: var(--font-size-10);
+  }
+  .stamps button {
+    position: relative;
+  }
+  .stamps i {
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    margin: 0;
     font-size: var(--font-size-10);
   }
   .stamps .on {

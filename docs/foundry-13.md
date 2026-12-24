@@ -31,6 +31,12 @@ Checked against the client source of 13.351, which every install has in `resourc
 - Updating flags does not redraw the canvas. The list of keys that do is in `documents/scene.mjs`, `_onUpdate`.
 - `game.socket.on("module.<id>", (data, userId) => …)`: the server adds the sender's id, so it can be trusted. Needs `"socket": true` in the manifest. The sender doesn't get its own message.
 
+## Walls and tiles
+- `isUndo: true` in the options of a create, update or delete keeps it out of the layer's own undo history (`Scene#_preCreateDescendantDocuments` and friends). Without it, Ctrl+Z on the Walls layer would undo half of a change.
+- `keepId: true` lets you choose the ids, so that undo can bring back the very same wall.
+- Wall coordinates are whole pixels, counted from the corner of the canvas, not of the scene. A wall without length is refused.
+- The properties of Foundry's own wall kinds are in `WallsLayer##getWallDataFromActiveTool`, their colors in `Wall#_getWallColor`.
+
 ## Interface
 - `ApplicationV2` needs only `_renderHTML` and `_replaceHTML`, which is all it takes to mount a Svelte component.
 - Escape closes every window with `close({closeKey: true})`.

@@ -1,8 +1,9 @@
 import type { Look, Well } from "../core/recolor";
 import type { StackRow } from "../core/stack";
 import type { BrushKind, Paint } from "../core/types";
+import type { Opening, WallType } from "../foundry/wall-types";
 
-export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "stamp";
+export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "door" | "stamp";
 
 /** What the GM has set up. Remembered per browser. */
 export interface ToolOptions {
@@ -23,8 +24,12 @@ export interface ToolOptions {
   /** Select whole strokes and shapes instead of the paint in an area. */
   whole: boolean;
   snap: boolean;
-  /** Build walls along every shape as it is drawn. */
+  /** See the walls, and work on them along with the paint. */
   walls: boolean;
+  /** What kind of walls to build. */
+  wallType: WallType;
+  /** What to put into a wall. */
+  opening: Opening;
   /** The chosen stamp, and how large it is compared with the original. */
   stamp: string | null;
   stampSize: number;
@@ -47,6 +52,8 @@ export const options: ToolOptions = $state({
   whole: false,
   snap: true,
   walls: false,
+  wallType: "normal",
+  opening: "door",
   stamp: null,
   stampSize: 1,
   images: [],
@@ -67,7 +74,9 @@ export const view = $state({
   look: null as Look | null,
   /** Which paint of a shape the palette sets. */
   well: "fill" as Well,
-  stamps: [] as Array<{ id: string; name: string; thumb: string }>,
+  stamps: [] as Array<{ id: string; name: string; thumb: string; walls: boolean }>,
+  /** Walls that stay where they are although their paint moved or went, and what to do about it. */
+  offer: null as { kind: "move" | "erase" | "layer"; count: number; accept: () => void } | null,
   /** Is the eyedropper waiting for a click? */
   sampling: false,
   canUndo: false,
@@ -83,7 +92,7 @@ export function stepSize(direction: number): void {
     const next = v * 1.12 ** direction;
     return Math.min(600, Math.max(1, Math.abs(next - v) < 1 ? v + Math.sign(direction) : Math.round(next)));
   };
-  if (view.tool === "move" || view.tool === "stamp") return;
+  if (view.tool === "move" || view.tool === "stamp" || view.tool === "door") return;
   if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);
   else options.lineWidth = step(options.lineWidth);
 }

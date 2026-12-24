@@ -24,6 +24,10 @@ Hooks.on("deleteTile", (tile, options, userId) => {
   if (userId === game.userId && (options as { isUndo?: boolean }).isUndo) PaintStore.onUndoTile(tile.parent, tile.id!);
 });
 
+for (const event of ["createWall", "updateWall", "deleteWall"] as const) {
+  Hooks.on(event, (wall: WallDocument.Implementation) => PaintStore.onWalls(wall.parent));
+}
+
 // Fires for every client-side pan and zoom.
 Hooks.on("canvasPan", () => PaintLayer.current?.painter.onPan());
 

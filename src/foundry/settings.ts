@@ -78,6 +78,7 @@ export function registerKeybindings(): void {
     painter.setWhole(!options.whole);
     if (view.tool !== "move") void ui.controls.activate({ control: LAYER_NAME, tool: "move" });
   });
+  register("walls", [{ key: "KeyW", modifiers: [SHIFT] }], ({ painter }) => painter.setWalls(!options.walls));
   register("sample", [{ key: "KeyI" }], ({ painter }) => painter.startSampling());
   register("pasteInPlace", [{ key: "KeyV", modifiers: [CONTROL, SHIFT] }], ({ painter }) => painter.paste(true));
   for (const [name, x, y] of [["Left", -1, 0], ["Right", 1, 0], ["Up", 0, -1], ["Down", 0, 1]] as const) {

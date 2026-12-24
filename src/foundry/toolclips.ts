@@ -14,6 +14,7 @@ const HELP: Record<ToolName, ReadonlyArray<readonly [string, string]>> = {
   ellipse: [["draw", "drag"], ["circle", "alt"], ["free", "shift"], ["cancel", "right"]],
   polygon: [["corner", "click"], ["close", "double"], ["back", "ctrlZ"], ["cancel", "right"]],
   free: [["draw", "drag"], ["cancel", "right"]],
+  door: [["put", "click"], ["wide", "drag"], ["free", "shift"]],
   stamp: [["place", "click"], ["turnStamp", "shiftScroll"], ["free", "shift"]],
 };
 

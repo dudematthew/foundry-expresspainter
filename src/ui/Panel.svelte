@@ -5,6 +5,7 @@
   import PaintPicker from "./PaintPicker.svelte";
   import Slider from "./Slider.svelte";
   import StampPicker from "./StampPicker.svelte";
+  import WallSwitch from "./WallSwitch.svelte";
   import { isFreehand, options, sizeKey, view } from "./state.svelte";
 
   let { painter }: { painter: Painter } = $props();
@@ -19,6 +20,13 @@
   const SELECTS = [
     ["box", "fa-square-dashed"],
     ["lasso", "fa-lasso"],
+  ] as const;
+
+  const OPENINGS = [
+    ["door", "fa-door-closed"],
+    ["secret", "fa-user-secret"],
+    ["window", "fa-window-frame"],
+    ["wall", "fa-block-brick"],
   ] as const;
 
   const WELLS = [
@@ -84,6 +92,15 @@
       {/if}
       <PaintPicker {painter} bind:value={() => look?.[target] ?? "", (paint) => painter.recolor(target, paint)} />
     {/if}
+  {:else if view.tool === "door"}
+    <div class="segments" role="radiogroup" aria-label={t("Opening.Label")}>
+      {#each OPENINGS as [kind, icon] (kind)}
+        <button type="button" role="radio" aria-checked={options.opening === kind} class={{ on: options.opening === kind }}
+          data-tooltip={t(`Opening.${kind}Hint`)} onclick={() => (options.opening = kind)}>
+          <i class="fa-solid {icon}" inert></i><span>{t(`Opening.${kind}`)}</span>
+        </button>
+      {/each}
+    </div>
   {:else if view.tool === "stamp"}
     <StampPicker />
   {:else if view.tool !== "eraser"}
@@ -106,7 +123,7 @@
     {/if}
   {/if}
 
-  {#if view.tool !== "move" && view.tool !== "stamp"}
+  {#if view.tool !== "move" && view.tool !== "stamp" && view.tool !== "door"}
     {#if isFreehand()}
       <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" />
     {:else}
@@ -121,17 +138,13 @@
     {/if}
   {/if}
 
-  {#if !isFreehand()}
+  {#if !isFreehand() && view.tool !== "free"}
     <div class="checks">
-      {#if view.tool !== "free"}
-        <label data-tooltip={t("Option.snapHint")}><input type="checkbox" bind:checked={options.snap} />{t("Option.snap")}</label>
-      {/if}
+      <label data-tooltip={t("Option.snapHint")}><input type="checkbox" bind:checked={options.snap} />{t("Option.snap")}</label>
       {#if view.tool === "move"}
         <label data-tooltip={t("Option.wholeHint")}>
           <input type="checkbox" bind:checked={() => options.whole, (whole) => painter.setWhole(whole)} />{t("Option.whole")}
         </label>
-      {:else if view.tool !== "stamp"}
-        <label data-tooltip={t("Option.wallsHint")}><input type="checkbox" bind:checked={options.walls} />{t("Option.walls")}</label>
       {/if}
     </div>
   {/if}
@@ -139,6 +152,8 @@
     <p class="tip">{t(`Tip.${view.tool === "move" && options.whole ? "whole" : view.tool}`)}</p>
   {/if}
 </section>
+
+<WallSwitch {painter} />
 
 <LayerStack {painter} />
 

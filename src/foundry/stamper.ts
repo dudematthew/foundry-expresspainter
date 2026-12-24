@@ -2,7 +2,8 @@ import { moving, turning } from "../core/arrange";
 import { clipBox, fitClip, type Clip } from "../core/clip";
 import type { Palette } from "../core/materials";
 import { setOp } from "../core/patch";
-import { rotation } from "../core/placement";
+import { chained, rotation, translation } from "../core/placement";
+import { moveWall, type Wall } from "../core/wallcut";
 import { prepareOp } from "../core/prepare";
 import { drawOp } from "../core/rasterize";
 import type { Op, Point } from "../core/types";
@@ -18,7 +19,7 @@ const THUMB = 96;
 
 /** Shows a stamp under the pointer and puts it on the selected layer. */
 export class Stamper implements Stamping {
-  #ghost: { key: string; view: LayerView; ops: Op[]; box: { w: number; h: number } } | null = null;
+  #ghost: { key: string; view: LayerView; ops: Op[]; walls: Wall[]; box: { w: number; h: number } } | null = null;
 
   constructor(private readonly host: ArrangerHost) {}
 
@@ -28,9 +29,11 @@ export class Stamper implements Stamping {
     const { x, y } = this.#place(at, angle, free, ghost.box);
     const [a, b, c, d] = rotation(ORIGIN, angle);
     ghost.view.transform([a, b, c, d, x, y]);
+    if (options.walls && ghost.walls.length) this.host.walls.preview({ before: [], after: ghost.walls.map((wall) => moveWall(wall, [a, b, c, d, x, y])) });
   }
 
   hide(): void {
+    if (this.#ghost?.walls.length) this.host.walls.preview(null);
     this.#ghost?.view.destroy();
     this.#ghost = null;
   }
@@ -45,7 +48,10 @@ export class Stamper implements Stamping {
     const to = this.#place(at, angle, free, ghost.box);
     const time = store.clock(layer);
     const [turn, move] = [turning(ORIGIN, angle), moving(to.x, to.y)];
-    store.commit(ghost.ops.map((op) => setOp(layer, foundry.utils.randomID(), { ...move(turn(op)), t: time() })));
+    const patches = ghost.ops.map((op) => setOp(layer, foundry.utils.randomID(), { ...move(turn(op)), t: time() }));
+    const matrix = chained(rotation(ORIGIN, angle), translation(to.x, to.y));
+    const after = options.walls ? ghost.walls.map((wall) => ({ ...moveWall(wall, matrix), _id: foundry.utils.randomID() })) : [];
+    if (patches.length || after.length) store.commit(patches, after.length ? [{ type: "Wall", before: [], after }] : []);
   }
 
   /** The chosen stamp, drawn around the origin so that it only has to be moved and turned. */
@@ -64,10 +70,11 @@ export class Stamper implements Stamping {
     const fitted = fitClip(clip, grid);
     const { x, y, w, h } = clipBox(fitted);
     const ops = fitted.ops.map((op) => moving(-x - w / 2, -y - h / 2)(op));
+    const walls = (fitted.walls ?? []).map((wall) => moveWall(wall, translation(-x - w / 2, -y - h / 2)));
     const floating = this.host.createFloat();
     const look = { name: "", slot: meta?.slot ?? "tiles", sort: (meta?.sort ?? 1e6) + 0.5, opacity: (meta?.opacity ?? 1) * 0.8, visible: true, gm: true, locked: false } as const;
     floating.sync(look, Object.fromEntries(ops.map((op, i) => [String(i), op])), canvas.scene!.foregroundElevation as number);
-    return (this.#ghost = { key, view: floating, ops, box: { w, h } });
+    return (this.#ghost = { key, view: floating, ops, walls, box: { w, h } });
   }
 
   /** Where the middle goes. Something upright clicks into place with its corner near a corner of the grid. */

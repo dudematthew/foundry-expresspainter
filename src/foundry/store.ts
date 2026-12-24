@@ -1,17 +1,13 @@
 import { applyPatches, PatchQueue, type Patch } from "../core/patch";
 import type { PaintDoc } from "../core/types";
 import { MODULE_ID, t } from "./constants";
-
-/** Foundry documents made along with a change, so that undo can take them back. */
-export interface Creation {
-  type: "Tile" | "Wall";
-  data: Array<Record<string, unknown> & { _id: string }>;
-}
+import { logFailure, reversed, SceneDocs, together, type DocChange } from "./scene-docs";
 
 interface HistoryEntry {
   undo: Patch[];
   redo: Patch[];
-  creations: Creation[];
+  /** Walls and tiles that changed along with the paint. */
+  docs: DocChange[];
   merge?: string | undefined;
   time: number;
 }
@@ -41,6 +37,7 @@ export class PaintStore {
   }
 
   doc: PaintDoc;
+  readonly docs: SceneDocs;
   onChange: () => void = () => {};
   readonly #queue = new PatchQueue();
   #sending = false;
@@ -51,6 +48,10 @@ export class PaintStore {
 
   private constructor(readonly scene: Scene.Implementation) {
     this.doc = this.#read();
+    this.docs = new SceneDocs(scene, (error) => {
+      logFailure(error);
+      ui.notifications.error(t("Error.Walls"));
+    });
   }
 
   get canUndo(): boolean {
@@ -72,19 +73,34 @@ export class PaintStore {
    * @param merge  Changes in quick succession with the same name become one undo step, as for a held arrow key.
    *               They have to replace the same things each time.
    */
-  commit(patches: Patch[], creations: Creation[] = [], merge?: string): void {
+  commit(patches: Patch[], docs: DocChange[] = [], merge?: string): void {
     const undo = this.#apply(patches);
     const last = this.#undo.at(-1);
     const now = performance.now();
     if (merge && last?.merge === merge && now - last.time < MERGE_WITHIN && !this.#redo.length) {
-      Object.assign(last, { redo: patches, time: now });
+      Object.assign(last, { redo: patches, docs: together(last.docs, docs), time: now });
+      this.docs.change(docs);
       return this.onChange();
     }
-    this.#undo.push({ undo, redo: patches, creations, merge, time: now });
+    this.#undo.push({ undo, redo: patches, docs, merge, time: now });
     if (this.#undo.length > HISTORY_LIMIT) this.#undo.shift();
     this.#redo = [];
+    this.docs.change(docs);
     this.onChange();
-    void this.#create(creations);
+  }
+
+  /** The last thing that was done. It is another one after every change, undo and redo. */
+  get latest(): object | undefined {
+    return this.#undo.at(-1);
+  }
+
+  /** Change walls as an afterthought to the last thing that was done, and as part of the same undo step. */
+  amend(docs: DocChange[]): void {
+    const last = this.#undo.at(-1);
+    if (!last) return this.commit([], docs);
+    last.docs = together(last.docs, docs);
+    delete last.merge;
+    this.docs.change(docs);
   }
 
   /** Make a change that isn't worth an undo step, such as every tick of a slider. */
@@ -96,8 +112,8 @@ export class PaintStore {
   undo(): boolean {
     const entry = this.#undo.pop();
     if (!entry) return false;
+    this.docs.change(entry.docs.map(reversed));
     this.#takeBack(entry);
-    void this.#remove(entry.creations);
     return true;
   }
 
@@ -106,8 +122,8 @@ export class PaintStore {
     if (!entry) return false;
     entry.undo = this.#apply(entry.redo);
     this.#undo.push(entry);
+    this.docs.change(entry.docs);
     this.onChange();
-    void this.#create(entry.creations);
     return true;
   }
 
@@ -117,7 +133,7 @@ export class PaintStore {
    */
   static onUndoTile(scene: Scene.Implementation | null, id: string): void {
     const store = this.#stores.get(scene?.id ?? "");
-    const index = store ? store.#undo.findIndex(({ creations }) => creations.some((c) => c.type === "Tile" && c.data.some((d) => d._id === id))) : -1;
+    const index = store ? store.#undo.findIndex(({ docs }) => docs.some(({ type, after }) => type === "Tile" && after.some((d) => d._id === id))) : -1;
     if (index < 0) return;
     const [entry] = store!.#undo.splice(index, 1);
     store!.#takeBack(entry!);
@@ -127,6 +143,11 @@ export class PaintStore {
     entry.redo = this.#apply(entry.undo);
     this.#redo.push(entry);
     this.onChange();
+  }
+
+  /** A wall was made, changed or deleted. */
+  static onWalls(scene: Scene.Implementation | null): void {
+    this.#stores.get(scene?.id ?? "")?.docs.refresh();
   }
 
   /** The scene's flags changed. Our own changes are already in `doc`; another GM's aren't. */
@@ -177,30 +198,4 @@ export class PaintStore {
       if (this.#stale) this.#reload();
     }
   }
-
-  async #create(creations: Creation[]): Promise<void> {
-    for (const { type, data } of creations) {
-      await this.scene.createEmbeddedDocuments(type, data as never, { keepId: true });
-    }
-  }
-
-  async #remove(creations: Creation[]): Promise<void> {
-    for (const { type, data } of creations) {
-      const collection = this.scene.getEmbeddedCollection(type) as unknown as Map<string, unknown>;
-      const ids = data.map((d) => d._id).filter((id) => collection.has(id));
-      // Otherwise Ctrl+Z on the Tiles or Walls layer would bring them back, or stumble over what is gone.
-      forget(this.scene, type, new Set(data.map((d) => d._id)));
-      if (ids.length) await this.scene.deleteEmbeddedDocuments(type, ids, { isUndo: true } as never);
-    }
-  }
-}
-
-/** Take things out of the undo history of Foundry's own layer for them. */
-function forget(scene: Scene.Implementation, type: Creation["type"], ids: ReadonlySet<string>): void {
-  if (scene !== canvas.scene) return;
-  const layer = (type === "Tile" ? canvas.tiles : canvas.walls) as unknown as
-    { history: Array<{ data: Array<{ _id: string }> }> } | undefined;
-  if (!layer?.history) return;
-  for (const event of layer.history) event.data = event.data.filter(({ _id }) => !ids.has(_id));
-  layer.history = layer.history.filter((event) => event.data.length);
 }
