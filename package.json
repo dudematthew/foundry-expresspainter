@@ -1,6 +1,6 @@
 {
   "name": "express-painter",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Photoshop-style paint layers for Foundry VTT, for GMs who improvise.",
   "author": "dudematthew",
