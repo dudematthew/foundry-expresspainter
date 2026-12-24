@@ -33,6 +33,8 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 
 The keys only work while painting, and you can change them in Foundry's Configure Controls. Panning and zooming work as always.
 
+Hover a tool to see a short video of it with its controls. Foundry's own *Show Toolclips* setting turns these off.
+
 **Moving things.** Press V and drag a box around any part of the picture. It is cut out exactly there, straight through floors and lines, and you can drag it somewhere else. While it stays selected it is loose, so you can put it on something and pick it up again. If the selected layer has no paint there, the topmost layer that does is used.
 
 | | |
@@ -47,7 +49,8 @@ The keys only work while painting, and you can change them in Foundry's Configur
 | Orange handle | Turn, in steps of 15°. Shift turns freely |
 | Arrow keys, with Shift | One square, a tenth of a square |
 | Hold Shift while dragging | Ignore the grid and the steps |
-| Delete, Ctrl+A, Escape | Erase, select all, let go |
+| Delete, Escape | Erase, let go |
+| Ctrl+A | Select all. Works with every painting tool |
 
 A floor that is resized shows more floor instead of bigger slabs, and its outline keeps its width. Things drawn by hand get thicker or thinner lines along with their size.
 
@@ -104,7 +107,7 @@ GitHub then checks, builds and publishes the release, and Foundry offers the upd
 
 `src/core` is the paint engine and knows nothing about Foundry. `src/tools` holds one small class per tool. `src/foundry` connects them to the canvas, saving and multiplayer. `src/ui` is the Svelte panel. What was learned about Foundry's internals is in [docs/foundry-13.md](docs/foundry-13.md).
 
-- **A new tool:** a class in `src/tools`, an entry in `src/tools/index.ts`, two texts in `en.json`. The toolbar and shortcut follow.
+- **A new tool:** a class in `src/tools`, an entry in `src/tools/index.ts`, two texts in `en.json`, and its controls in `src/foundry/toolclips.ts` with a short video in `public/toolclips`. The toolbar and shortcut follow.
 - **A new terrain:** a seamless image in `public/materials`, a line in `src/core/materials.ts`, a name in `en.json`.
 - **A new layer conversion:** a function in `src/foundry/convert.ts`, a method on `Painter`, a button in `LayerStack.svelte`.
 

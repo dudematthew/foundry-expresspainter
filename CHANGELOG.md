@@ -8,6 +8,10 @@
 - Copy, cut and paste with Ctrl+C, X and V, also to other layers and scenes. Ctrl+Shift+V pastes in the same place
 - Stamps: save part of a picture and place it with a click, on any scene of the world
 - Flatten a layer: all its strokes become one picture, which keeps the scene small
+- Hovering a tool shows a short video and its controls, like Foundry's own tools. The same Foundry setting turns it off
+- Ctrl+A selects everything on the layer, whichever painting tool is active
+- Strokes no longer start in the gaps between Foundry's buttons
+- Undoing a converted tile takes one step instead of two, also from the Tiles controls
 - Eyedropper: Alt+click with the brush, or press I and click. It takes colors from the map image too
 - Give layers a color, in the same place where you rename them
 - What you erase completely is really removed, which keeps scenes small and frees memory. Undo still brings it back

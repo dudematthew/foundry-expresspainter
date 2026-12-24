@@ -4,7 +4,7 @@ What is planned, in order. Plans change with what turns out to slow GMs down in 
 
 ## 0.3: Everyday editing
 
-- [ ] Fixes from the first real sessions
+- [x] Fixes from the first real test: undoing tiles, drawing between Foundry's buttons, Ctrl+A, toolclips
 - [x] Select paint instead of strokes: a box or lasso cuts out exactly what is inside. *Whole strokes* is there for those who want them
 - [x] Rotate and resize
 - [x] Lasso: a *Box / Lasso* switch, also for whole strokes

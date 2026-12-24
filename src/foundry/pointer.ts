@@ -11,6 +11,10 @@ export interface PointerTarget {
   resize(direction: number): void;
 }
 
+/** Foundry's buttons are 8 pixels apart. */
+const GAP = 9;
+const AROUND = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const;
+
 /**
  * Left-button input for painting, straight from the browser.
  *
@@ -46,7 +50,7 @@ export class PointerInput {
   }
 
   #onDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || !canvas.ready || !this.#onCanvas(event) || this.#pointer !== null) return;
+    if (event.button !== 0 || !canvas.ready || !this.#onFreeCanvas(event) || this.#pointer !== null) return;
     event.stopPropagation();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.#pointer = event.pointerId;
@@ -57,7 +61,7 @@ export class PointerInput {
   #onMove = (event: PointerEvent): void => {
     if (event.pointerId !== this.#pointer) {
       if (this.#pointer !== null || !canvas.ready) return;
-      if (this.#onCanvas(event)) this.target.hover(this.#read(event));
+      if (this.#onFreeCanvas(event)) this.target.hover(this.#read(event));
       else this.target.leave();
       return;
     }
@@ -90,6 +94,15 @@ export class PointerInput {
 
   #onCanvas(event: MouseEvent): boolean {
     return event.target === canvas.app!.view;
+  }
+
+  /** On the map, and not in one of the gaps between Foundry's buttons, which let clicks through. */
+  #onFreeCanvas(event: MouseEvent): boolean {
+    if (!this.#onCanvas(event)) return false;
+    return !AROUND.some(([x, y]) => {
+      const near = document.elementFromPoint(event.clientX + x * GAP, event.clientY + y * GAP);
+      return !!near && near !== canvas.app!.view && !!near.closest("#interface");
+    });
   }
 
   #read(event: PointerEvent): ToolEvent {

@@ -20,6 +20,10 @@ Hooks.on("updateScene", (scene, changed, _options, userId) => {
   if (scene === canvas.scene && "foregroundElevation" in changed) PaintLayer.current?.painter.refresh();
 });
 
+Hooks.on("deleteTile", (tile, options, userId) => {
+  if (userId === game.userId && (options as { isUndo?: boolean }).isUndo) PaintStore.onUndoTile(tile.parent, tile.id!);
+});
+
 // Fires for every client-side pan and zoom.
 Hooks.on("canvasPan", () => PaintLayer.current?.painter.onPan());
 

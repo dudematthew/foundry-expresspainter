@@ -96,9 +96,7 @@ export class PaintStore {
   undo(): boolean {
     const entry = this.#undo.pop();
     if (!entry) return false;
-    entry.redo = this.#apply(entry.undo);
-    this.#redo.push(entry);
-    this.onChange();
+    this.#takeBack(entry);
     void this.#remove(entry.creations);
     return true;
   }
@@ -111,6 +109,24 @@ export class PaintStore {
     this.onChange();
     void this.#create(entry.creations);
     return true;
+  }
+
+  /**
+   * A tile was taken back with Ctrl+Z on Foundry's Tiles layer, which keeps a history of its own. If the tile was
+   * made from a paint layer, bring that back too: to the GM, converting was one step.
+   */
+  static onUndoTile(scene: Scene.Implementation | null, id: string): void {
+    const store = this.#stores.get(scene?.id ?? "");
+    const index = store ? store.#undo.findIndex(({ creations }) => creations.some((c) => c.type === "Tile" && c.data.some((d) => d._id === id))) : -1;
+    if (index < 0) return;
+    const [entry] = store!.#undo.splice(index, 1);
+    store!.#takeBack(entry!);
+  }
+
+  #takeBack(entry: HistoryEntry): void {
+    entry.redo = this.#apply(entry.undo);
+    this.#redo.push(entry);
+    this.onChange();
   }
 
   /** The scene's flags changed. Our own changes are already in `doc`; another GM's aren't. */
@@ -172,7 +188,19 @@ export class PaintStore {
     for (const { type, data } of creations) {
       const collection = this.scene.getEmbeddedCollection(type) as unknown as Map<string, unknown>;
       const ids = data.map((d) => d._id).filter((id) => collection.has(id));
-      if (ids.length) await this.scene.deleteEmbeddedDocuments(type, ids);
+      // Otherwise Ctrl+Z on the Tiles or Walls layer would bring them back, or stumble over what is gone.
+      forget(this.scene, type, new Set(data.map((d) => d._id)));
+      if (ids.length) await this.scene.deleteEmbeddedDocuments(type, ids, { isUndo: true } as never);
     }
   }
+}
+
+/** Take things out of the undo history of Foundry's own layer for them. */
+function forget(scene: Scene.Implementation, type: Creation["type"], ids: ReadonlySet<string>): void {
+  if (scene !== canvas.scene) return;
+  const layer = (type === "Tile" ? canvas.tiles : canvas.walls) as unknown as
+    { history: Array<{ data: Array<{ _id: string }> }> } | undefined;
+  if (!layer?.history) return;
+  for (const event of layer.history) event.data = event.data.filter(({ _id }) => !ids.has(_id));
+  layer.history = layer.history.filter((event) => event.data.length);
 }

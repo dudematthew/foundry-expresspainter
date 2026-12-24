@@ -288,7 +288,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   selectAll(): boolean {
-    return this.#tool?.selectAll?.() ?? false;
+    if (this.busy) return true;
+    if (view.tool === "move") return this.#tool?.selectAll?.() ?? false;
+    // As in Photoshop, this works with any tool in hand.
+    void ui.controls.activate({ control: LAYER_NAME, tool: "move" }).then(() => this.#tool?.selectAll?.());
+    return true;
   }
 
   /** Stop what is being done, or else let go of the selection. */
