@@ -49,7 +49,7 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 - [x] Duplicate and merge layers
 - [x] Paint only inside a selection, as with a stencil
 - [x] Text labels
-- [x] Share stamps between worlds, as a file
+- [x] Share stamps between worlds: a folder in Foundry's file storage, or one file for people elsewhere
 
 **The bucket fills what you see.** It looks at the picture and not at what it was drawn with, across all layers. What it adds is a shape like any other, placed under the lines, so it can be moved, cut and undone like the rest.
 
