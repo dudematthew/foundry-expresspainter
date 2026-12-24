@@ -44,11 +44,15 @@ Checked against the client source of 13.351, which every install has in `resourc
 - Foundry's CSS has `.hidden { display: none !important }`, and `--button-*` variables exist only on buttons.
 - Module styles go in the `modules` CSS layer automatically and win over Foundry's without `!important`.
 
-## Files
-- `FilePicker.upload` can replace a file only if it is a picture, a sound or a video (`MEDIA_MIME_TYPES`). Replacing a `.json` is refused by the server, and nothing can be deleted. That is why each stamp is a PNG with its data in a private chunk (`src/core/pngbox.ts`). The server stores the bytes as they are.
-- Paths from `browse` and `upload` are already URL-encoded.
-- `upload` returns `false` or nothing when it fails, and shows the server's message itself.
-- Client settings are shared by all worlds of a server, since they are in the browser's storage.
+## Sharing between worlds
+- The server knows three things to do with files: list them, make a folder and change a folder's options. **Files can't be deleted**, and an upload can only replace pictures, sounds and videos. So nothing that a user can delete should be a file.
+- Compendiums are made for sharing, and their entries can be deleted. A module's compendium is in all worlds that use the module.
+- An update deletes everything in the module's folder except `storage`, and that only with `"persistentStorage": true` in the manifest. The path of a compendium can be in there (`storage/stamps`), which is how the stamps survive. The database makes the folder itself.
+- The compendiums of modules are locked until `pack.configure({locked: false})`, a setting of each world.
+- `getDocuments()` always asks the server. The hooks of a document type also fire for entries of a compendium, with `document.pack` set.
+- The index of a compendium goes to every player who joins, so don't add large fields to it.
+- Foundry reads manifests when it starts. A change to `packs` needs a restart, not just F5.
+- Paths from `browse` and `upload` are already URL-encoded. `upload` returns `false` or nothing when it fails, and shows the server's message itself.
 
 ## Text
 - `FontConfig.getAvailableFonts()` lists the fonts that Foundry has loaded, including those the GM added.

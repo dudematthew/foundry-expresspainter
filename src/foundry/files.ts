@@ -4,8 +4,6 @@ import { MODULE_ID } from "./constants";
 export interface Folder {
   source: string;
   path: string;
-  /** Only for S3. */
-  bucket?: string;
 }
 
 const EXTENSIONS: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
@@ -15,9 +13,9 @@ const picker = () => foundry.applications.apps.FilePicker.implementation;
 export const extensionOf = (type: string): string | null => EXTENSIONS[type] ?? null;
 
 /** The files in a folder, or null if it isn't there. */
-export async function listFiles({ source, path, bucket }: Folder, extension: string): Promise<string[] | null> {
+export async function listFiles({ source, path }: Folder, extension: string): Promise<string[] | null> {
   try {
-    const found = await picker().browse(source as "data", path, { extensions: [extension], ...(bucket && { bucket }) });
+    const found = await picker().browse(source as "data", path, { extensions: [extension] });
     return found.files;
   } catch {
     return null;
@@ -25,15 +23,15 @@ export async function listFiles({ source, path, bucket }: Folder, extension: str
 }
 
 /** Save a file, over one with the same name if there is one. Foundry allows that only for pictures. Returns where it is. */
-export async function putFile({ source, path, bucket }: Folder, name: string, blob: Blob): Promise<string | null> {
-  const result = await picker().upload(source as "data", path, new File([blob], name, { type: blob.type }), bucket ? { bucket } : {}, { notify: false });
+export async function putFile({ source, path }: Folder, name: string, blob: Blob): Promise<string | null> {
+  const result = await picker().upload(source as "data", path, new File([blob], name, { type: blob.type }), {}, { notify: false });
   return result && "path" in result && result.path ? result.path : null;
 }
 
 /** Make a folder unless it exists. */
 export async function ensureFolder(folder: Folder): Promise<void> {
   if (await listFiles(folder, ".webp")) return;
-  await picker().createDirectory(folder.source as "data", folder.path, folder.bucket ? { bucket: folder.bucket } : {});
+  await picker().createDirectory(folder.source as "data", folder.path);
 }
 
 /** Save a picture in the world's own folder, which unlike the module's folder survives updates and moves with the world. */

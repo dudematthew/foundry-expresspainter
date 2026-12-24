@@ -41,10 +41,14 @@ export function unpackStamps(text: string): { stamps: Packed[]; files: Record<st
     return null;
   }
   if (!isRecord(data) || data.format !== FORMAT || !Array.isArray(data.stamps)) return null;
-  const stamps = data.stamps.filter(isStamp).map(({ name, clip, thumb }) => ({ name: name.slice(0, 100), clip, thumb: PICTURE.test(thumb) ? thumb : "" }));
+  const stamps = data.stamps.flatMap((v) => readStamp(v) ?? []);
   const files = Object.entries(isRecord(data.files) ? data.files : {}).filter((f): f is [string, string] => typeof f[1] === "string" && PICTURE.test(f[1]));
   return stamps.length ? { stamps, files: Object.fromEntries(files) } : null;
 }
+
+/** A stamp from anywhere, or null if it isn't one. */
+export const readStamp = (v: unknown): Packed | null =>
+  isStamp(v) ? { name: v.name.slice(0, 100), clip: v.clip, thumb: PICTURE.test(v.thumb) ? v.thumb : "" } : null;
 
 function isStamp(v: unknown): v is Packed {
   if (!isRecord(v) || typeof v.name !== "string" || typeof v.thumb !== "string" || !isRecord(v.clip)) return false;

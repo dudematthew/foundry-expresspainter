@@ -71,11 +71,11 @@ Pasting also works in another scene. With a different grid there, things are sca
 
 Marks made with the eraser go along with the thing they are on.
 
-**Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene of this world: pick it and click wherever you want one. Escape puts it away.
+**Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene: pick it and click wherever you want one. Escape puts it away.
 
-Stamps belong to the world you made them in. To have them in every world, press *Choose a folder* in the Stamp tool and pick or make one in Foundry's file browser, then pick the same folder in your other worlds. The stamps you already have are copied there. Each stamp is a picture file with everything it needs inside, so to share one, give someone the file, and to use one, put it into your folder. Foundry can't delete files, so a stamp you delete leaves an empty picture behind.
+Stamps are in every world on your Foundry server that uses this module. They are kept in a compendium, *Express Painter Stamps*, which you can also open with the book button in the Stamp tool. Sort them into folders there, and the folders show up as headings in the panel.
 
-*Export all* saves all stamps as a single file for people elsewhere, and *Import* reads it. Importing the same file twice does no harm.
+Updating the module doesn't touch them, but uninstalling it deletes them, as Foundry will warn you. *Export all* saves them as a file, as a backup or to give to other GMs, and *Import* reads it. Importing the same file twice does no harm.
 
 **Flattening.** When a layer is done, *Flatten* turns all its strokes into one picture. That keeps the scene small, and you can still paint on it and cut it up. Only the single strokes are gone, until you undo it.
 
@@ -106,7 +106,8 @@ They are ordinary Foundry walls, and nothing links them to the paint. So this wo
 - "Above tokens" sits at the scene's foreground elevation, so a token flying higher than that is drawn over it.
 - A merged layer keeps its strokes. If one of the two is see-through, or was erased with a soft edge, it becomes a picture instead, because only then it looks the same.
 - Fonts are the ones Foundry offers. Add your own in its settings under *Additional Fonts*.
-- Flattened layers, imported pictures and tiles made from layers are saved in `worlds/<world>/express-painter`.
+- Flattened layers and tiles made from layers are saved in `worlds/<world>/express-painter`. Stamps are in `modules/express-painter/storage`.
+- On a server where modules can't save anything of their own, stamps stay in the world, as they did before version 0.5.
 
 What comes next, and what the module can't do yet, is in the [roadmap](ROADMAP.md).
 
@@ -117,7 +118,7 @@ You need Node 22.12 or newer (20.19+ also works) and Git.
 1. `npm install`
 2. Copy `.env.example` to `.env` and set `FOUNDRY_DATA_PATH` to your Foundry data folder, for example `V:/FoundryVTT`.
 3. `npm run build`
-4. The first time only: go back to Foundry's setup screen and into the world again, then enable the module.
+4. The first time, and whenever `src/module.json` changes: quit Foundry and start it again, then enable the module in your world.
 
 | Command | What it does |
 | --- | --- |

@@ -18,7 +18,10 @@
 
 {#if view.stamps.length}
   <div class="stamps" role="radiogroup" aria-label={t("Stamp.Heading")}>
-    {#each view.stamps as { id, name, thumb, walls } (id)}
+    {#each view.stamps as { id, name, thumb, walls, group }, i (id)}
+      {#if group && group !== view.stamps[i - 1]?.group}
+        <h4>{group}</h4>
+      {/if}
       <button type="button" role="radio" aria-checked={options.stamp === id} aria-label={name} data-tooltip={name}
         class={{ on: options.stamp === id }} style:background-image={thumb ? `url("${thumb}")` : null}
         onclick={() => (options.stamp = options.stamp === id ? null : id)}>{thumb ? "" : name}{#if walls}<i class="fa-solid fa-block-brick" inert></i>{/if}</button>
@@ -42,18 +45,13 @@
   <p>{t("Stamp.None")}</p>
 {/if}
 <div class="files">
-  <button type="button" class="place" data-tooltip={t("Stamp.folderHint")} onclick={() => stamps.choose()}>
-    <i class="fa-solid {view.stampFolder ? "fa-folder-open" : "fa-folder"}" inert></i><span>{view.stampFolder ?? t("Stamp.folder")}</span>
-  </button>
-  {#if view.stampFolder}
-    <button type="button" class="leave" aria-label={t("Stamp.leave")} data-tooltip={t("Stamp.leave")} onclick={() => void stamps.leave()}>
-      <i class="fa-solid fa-xmark" inert></i>
-    </button>
-  {/if}
-</div>
-<div class="files">
   <button type="button" data-tooltip={t("Stamp.importHint")} onclick={() => file?.click()}><i class="fa-solid fa-file-import" inert></i>{t("Stamp.import")}</button>
   <button type="button" data-tooltip={t("Stamp.exportHint")} disabled={!view.stamps.length} onclick={() => void stamps.export()}><i class="fa-solid fa-file-export" inert></i>{t("Stamp.export")}</button>
+  {#if view.stampLibrary}
+    <button type="button" class="book" aria-label={t("Stamp.browse")} data-tooltip={t("Stamp.browse")} onclick={() => stamps.browse()}>
+      <i class="fa-solid fa-atlas" inert></i>
+    </button>
+  {/if}
   <input type="file" accept=".json,application/json" hidden bind:this={file} onchange={(e) => void load(e.currentTarget)} />
 </div>
 
@@ -105,21 +103,22 @@
     height: 28px;
     font-size: var(--font-size-12);
   }
-  .files .place {
-    min-width: 0;
-  }
-  .place span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .files .leave {
+  .files .book {
     flex: none;
     width: 30px;
     padding: 0;
   }
-  .leave i {
+  .book i {
     margin: 0;
+  }
+  .stamps h4 {
+    grid-column: 1 / -1;
+    margin: 2px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-12);
+    color: var(--color-text-subtle);
   }
   .chosen {
     display: flex;

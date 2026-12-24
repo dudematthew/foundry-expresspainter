@@ -2,6 +2,7 @@ import { LAYER_NAME, MODULE_ID } from "./foundry/constants";
 import { listenLive } from "./foundry/live";
 import { PaintLayer } from "./foundry/paint-layer";
 import { registerKeybindings, registerSettings, restoreOptions } from "./foundry/settings";
+import { PACK } from "./foundry/stamp-library";
 import { stamps } from "./foundry/stamps";
 import { PaintStore } from "./foundry/store";
 
@@ -16,8 +17,15 @@ Hooks.once("setup", restoreOptions);
 
 Hooks.once("ready", () => {
   listenLive((message) => PaintLayer.current?.painter.receive(message));
-  stamps.refresh();
+  stamps.open();
 });
+
+// Entries and folders of the stamp compendium can also be changed in Foundry's own windows, and by other GMs.
+for (const event of ["createJournalEntry", "updateJournalEntry", "deleteJournalEntry", "createFolder", "updateFolder", "deleteFolder"] as const) {
+  Hooks.on(event, (document: { pack: string | null }) => {
+    if (document.pack === PACK && game.user.isGM) stamps.changed();
+  });
+}
 
 Hooks.on("updateScene", (scene, changed, _options, userId) => {
   PaintStore.onUpdateScene(scene, changed, userId);

@@ -8,6 +8,16 @@
   "styles": ["express-painter.css"],
   "languages": [{ "lang": "en", "name": "English", "path": "lang/en.json" }],
   "socket": true,
+  "persistentStorage": true,
+  "packs": [
+    {
+      "name": "stamps",
+      "label": "Express Painter Stamps",
+      "type": "JournalEntry",
+      "path": "storage/stamps",
+      "ownership": { "PLAYER": "NONE", "TRUSTED": "NONE", "ASSISTANT": "OWNER" }
+    }
+  ],
   "flags": {
     "hotReload": { "extensions": ["css", "json"], "paths": ["express-painter.css", "lang"] }
   }

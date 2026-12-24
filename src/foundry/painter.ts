@@ -24,7 +24,7 @@ import { Letterer } from "./letterer";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
 import { PointerInput, type PointerTarget } from "./pointer";
 import { Opener } from "./opener";
-import { picture, Stamper, thumbnail } from "./stamper";
+import { Stamper, thumbnail } from "./stamper";
 import { stamps } from "./stamps";
 import { PaintStore } from "./store";
 import { WallView } from "./wall-view";
@@ -90,11 +90,6 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       this.#views.forEach(({ surface }) => surface.refreshPaint(paint));
       this.stamp.refreshPaint(paint);
       if (this.#waiting) this.#sync();
-    };
-
-    stamps.draw = async (clip) => {
-      await box.load(clip.ops.flatMap(paintsOf));
-      return picture(clip, box);
     };
 
     this.#createView = (area = limits) => new LayerView(resolution(), area, box, sceneRect);
