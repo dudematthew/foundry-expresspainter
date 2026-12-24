@@ -1,6 +1,7 @@
 import { TOOLS } from "../tools";
 import { LAYER_NAME } from "./constants";
 import { Painter } from "./painter";
+import { toolclip } from "./toolclips";
 
 /** The Foundry side of painting: an interaction layer like Tiles or Walls, with its own scene controls. */
 export class PaintLayer extends foundry.canvas.layers.InteractionLayer {
@@ -26,7 +27,7 @@ export class PaintLayer extends foundry.canvas.layers.InteractionLayer {
     const tools: Record<string, object> = Object.fromEntries(
       names.map((name, order) => [
         name,
-        { name, order, icon: TOOLS[name].icon, title: `EXPRESS_PAINTER.Tool.${name}` },
+        { name, order, icon: TOOLS[name].icon, title: `EXPRESS_PAINTER.Tool.${name}`, toolclip: toolclip(name) },
       ]),
     );
     tools.panel = {
