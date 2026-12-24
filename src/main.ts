@@ -2,6 +2,7 @@ import { LAYER_NAME, MODULE_ID } from "./foundry/constants";
 import { listenLive } from "./foundry/live";
 import { PaintLayer } from "./foundry/paint-layer";
 import { registerKeybindings, registerSettings, restoreOptions } from "./foundry/settings";
+import { stamps } from "./foundry/stamps";
 import { PaintStore } from "./foundry/store";
 
 Hooks.once("init", () => {
@@ -13,7 +14,10 @@ Hooks.once("init", () => {
 
 Hooks.once("setup", restoreOptions);
 
-Hooks.once("ready", () => listenLive((message) => PaintLayer.current?.painter.receive(message)));
+Hooks.once("ready", () => {
+  listenLive((message) => PaintLayer.current?.painter.receive(message));
+  stamps.refresh();
+});
 
 Hooks.on("updateScene", (scene, changed, _options, userId) => {
   PaintStore.onUpdateScene(scene, changed, userId);

@@ -42,6 +42,16 @@
   <p>{t("Stamp.None")}</p>
 {/if}
 <div class="files">
+  <button type="button" class="place" data-tooltip={t("Stamp.folderHint")} onclick={() => stamps.choose()}>
+    <i class="fa-solid {view.stampFolder ? "fa-folder-open" : "fa-folder"}" inert></i><span>{view.stampFolder ?? t("Stamp.folder")}</span>
+  </button>
+  {#if view.stampFolder}
+    <button type="button" class="leave" aria-label={t("Stamp.leave")} data-tooltip={t("Stamp.leave")} onclick={() => void stamps.leave()}>
+      <i class="fa-solid fa-xmark" inert></i>
+    </button>
+  {/if}
+</div>
+<div class="files">
   <button type="button" data-tooltip={t("Stamp.importHint")} onclick={() => file?.click()}><i class="fa-solid fa-file-import" inert></i>{t("Stamp.import")}</button>
   <button type="button" data-tooltip={t("Stamp.exportHint")} disabled={!view.stamps.length} onclick={() => void stamps.export()}><i class="fa-solid fa-file-export" inert></i>{t("Stamp.export")}</button>
   <input type="file" accept=".json,application/json" hidden bind:this={file} onchange={(e) => void load(e.currentTarget)} />
@@ -94,6 +104,22 @@
     min-height: 0;
     height: 28px;
     font-size: var(--font-size-12);
+  }
+  .files .place {
+    min-width: 0;
+  }
+  .place span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .files .leave {
+    flex: none;
+    width: 30px;
+    padding: 0;
+  }
+  .leave i {
+    margin: 0;
   }
   .chosen {
     display: flex;

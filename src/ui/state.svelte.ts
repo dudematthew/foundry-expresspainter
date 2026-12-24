@@ -38,6 +38,8 @@ export interface ToolOptions {
   /** The chosen stamp, and how large it is compared with the original. */
   stamp: string | null;
   stampSize: number;
+  /** The folder with stamps that was used last, in whichever world. */
+  stampFolder: { source: string; path: string; bucket?: string } | null;
   /** Image textures the GM has added to the palette. */
   images: string[];
 }
@@ -65,6 +67,7 @@ export const options: ToolOptions = $state({
   textOutline: true,
   stamp: null,
   stampSize: 1,
+  stampFolder: null,
   images: [],
 });
 
@@ -86,6 +89,8 @@ export const view = $state({
   /** Which paint of a shape the palette sets. */
   well: "fill" as Well,
   stamps: [] as Array<{ id: string; name: string; thumb: string; walls: boolean }>,
+  /** The folder they are in, or null if they are kept in the world. */
+  stampFolder: null as string | null,
   /** Walls that stay where they are although their paint moved or went, and what to do about it. */
   offer: null as { kind: "move" | "erase" | "layer"; count: number; accept: () => void } | null,
   /** Is the eyedropper waiting for a click? */

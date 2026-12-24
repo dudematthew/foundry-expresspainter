@@ -24,7 +24,7 @@ import { Letterer } from "./letterer";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
 import { PointerInput, type PointerTarget } from "./pointer";
 import { Opener } from "./opener";
-import { Stamper, thumbnail } from "./stamper";
+import { picture, Stamper, thumbnail } from "./stamper";
 import { stamps } from "./stamps";
 import { PaintStore } from "./store";
 import { WallView } from "./wall-view";
@@ -88,7 +88,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     await box.load(ops.flatMap((op) => paintsOf(op)));
     box.onLoad = (paint: Paint) => {
       this.#views.forEach(({ surface }) => surface.refreshPaint(paint));
+      this.stamp.refreshPaint(paint);
       if (this.#waiting) this.#sync();
+    };
+
+    stamps.draw = async (clip) => {
+      await box.load(clip.ops.flatMap(paintsOf));
+      return picture(clip, box);
     };
 
     this.#createView = (area = limits) => new LayerView(resolution(), area, box, sceneRect);
@@ -280,6 +286,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     if (LIMITED.includes(view.tool)) this.#lastTool = view.tool;
     this.items.limit(LIMITED.includes(view.tool) ? this.#stencil : null);
     view.sampling = false;
+    if (view.tool === "stamp") void stamps.load();
     // There is nothing to put a door into as long as you can't see the walls.
     if (view.tool === "door") options.walls = true;
     this.walls.redraw();

@@ -22,7 +22,6 @@ export function registerSettings(): void {
 }
 
 export function restoreOptions(): void {
-  stamps.refresh();
   const save = (value: ToolOptions) => void game.settings.set(MODULE_ID, "toolOptions", value);
   rememberOptions(game.settings.get(MODULE_ID, "toolOptions") ?? {}, save);
 }

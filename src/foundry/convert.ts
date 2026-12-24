@@ -9,7 +9,8 @@ import type { LayerMeta, Op } from "../core/types";
 import { withoutDoubles, type Wall } from "../core/wallcut";
 import { options, view } from "../ui/state.svelte";
 import { PaintMask, wallsAlongLines, wallsAroundPaint, type Segment } from "../core/walls";
-import { MODULE_ID, t } from "./constants";
+import { t } from "./constants";
+import { saveInWorld } from "./files";
 import { placeInScene } from "./layer-view";
 import type { PaintStore } from "./store";
 import { lookOfType } from "./wall-types";
@@ -173,25 +174,7 @@ export function newWalls(store: PaintStore, segments: Segment[]): Wall[] {
   return withoutDoubles(segments, store.docs.walls.values()).map((c) => ({ _id: foundry.utils.randomID(), c, ...look }));
 }
 
-/** Save a picture in the world's own folder, which unlike the module's folder survives updates and moves with the world. */
 async function upload(picture: HTMLCanvasElement, name: string): Promise<string | null> {
   const blob = await new Promise<Blob | null>((done) => picture.toBlob(done, "image/webp", 0.92));
-  return blob && saveFile(blob, name);
-}
-
-const EXTENSIONS: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
-
-export async function saveFile(blob: Blob, name: string): Promise<string | null> {
-  const extension = EXTENSIONS[blob.type];
-  if (!extension) return null;
-  const picker = foundry.applications.apps.FilePicker.implementation;
-  const folder = `worlds/${game.world.id}/${MODULE_ID}`;
-  try {
-    await picker.browse("data", folder);
-  } catch {
-    await picker.createDirectory("data", folder);
-  }
-  const file = new File([blob], `${name.slugify({ strict: true }) || "layer"}-${Date.now()}.${extension}`, { type: blob.type });
-  const result = await picker.upload("data", folder, file, {}, { notify: false });
-  return result && "path" in result && result.path ? result.path : null;
+  return blob && saveInWorld(blob, name);
 }

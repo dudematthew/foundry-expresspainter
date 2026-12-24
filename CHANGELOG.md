@@ -6,7 +6,9 @@
 - New tool *Text* (X): click the map and type, with any font Foundry offers. Click a text to change it
 - Paint only inside a selection: select something and press Q. Works with brushes, the eraser, shapes and the bucket
 - Duplicate a layer, or merge it with the one below
-- Export stamps as a file and import them in another world, along with the pictures they use
+- Keep stamps in a folder of Foundry's own file storage, and every world that uses the folder has them. Each is a picture file you can also pass on to others
+- Export all stamps as one file and import them elsewhere, along with the pictures they use
+- Fixed: a stamp in your hand could be missing a texture that loaded late
 - Fixed: a soft eraser mark on something that was turned could be cut off
 
 ## 0.4.0

@@ -6,7 +6,7 @@ import { chained, rotation, translation } from "../core/placement";
 import { moveWall, type Wall } from "../core/wallcut";
 import { prepareOp } from "../core/prepare";
 import { drawOp } from "../core/rasterize";
-import type { Op, Point } from "../core/types";
+import type { Op, Paint, Point } from "../core/types";
 import { scratchContext } from "../core/materials";
 import { options, view } from "../ui/state.svelte";
 import type { Stamping } from "../tools/tool";
@@ -16,6 +16,7 @@ import { stamps } from "./stamps";
 
 const ORIGIN = { x: 0, y: 0 };
 const THUMB = 96;
+const PICTURE = 256;
 
 /** Shows a stamp under the pointer and puts it on the selected layer. */
 export class Stamper implements Stamping {
@@ -30,6 +31,11 @@ export class Stamper implements Stamping {
     const [a, b, c, d] = rotation(ORIGIN, angle);
     ghost.view.transform([a, b, c, d, x, y]);
     if (options.walls && ghost.walls.length) this.host.walls.carry({ before: [], after: [] }, ghost.walls, [a, b, c, d, x, y]);
+  }
+
+  /** A texture has arrived. */
+  refreshPaint(paint: Paint): void {
+    this.#ghost?.view.surface.refreshPaint(paint);
   }
 
   hide(): void {
@@ -87,6 +93,23 @@ export class Stamper implements Stamping {
     const corner = this.host.magnet({ x: x - wide / 2, y: y - high / 2 });
     return { x: corner.x + wide / 2, y: corner.y + high / 2 };
   }
+}
+
+/** A picture of a clip as a file, without empty space around it. It has to be loaded before. */
+export function picture(clip: Clip, box: Palette): Promise<Blob | null> {
+  const { x, y, w, h } = clipBox(clip);
+  const scale = Math.min(PICTURE / Math.max(w, h, 1), 2);
+  const ctx = scratchContext(Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)));
+  ctx.setTransform(scale, 0, 0, scale, -x * scale, -y * scale);
+  clip.ops.forEach((op, i) => drawOp(ctx, prepareOp(String(i), op), box));
+  return new Promise((done) => {
+    try {
+      ctx.canvas.toBlob(done, "image/png");
+    } catch {
+      // Pictures from other websites can't be copied, but the stamp is still worth saving.
+      scratchContext(1, 1).canvas.toBlob(done, "image/png");
+    }
+  });
 }
 
 /** A small picture of a clip. */

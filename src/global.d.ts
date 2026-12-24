@@ -13,6 +13,7 @@ declare global {
   interface SettingConfig {
     "express-painter.resolution": string;
     "express-painter.stamps": ObjectConstructor;
+    "express-painter.stampFolder": ObjectConstructor;
     "express-painter.toolOptions": Partial<ToolOptions>;
   }
 }

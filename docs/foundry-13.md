@@ -44,6 +44,12 @@ Checked against the client source of 13.351, which every install has in `resourc
 - Foundry's CSS has `.hidden { display: none !important }`, and `--button-*` variables exist only on buttons.
 - Module styles go in the `modules` CSS layer automatically and win over Foundry's without `!important`.
 
+## Files
+- `FilePicker.upload` can replace a file only if it is a picture, a sound or a video (`MEDIA_MIME_TYPES`). Replacing a `.json` is refused by the server, and nothing can be deleted. That is why each stamp is a PNG with its data in a private chunk (`src/core/pngbox.ts`). The server stores the bytes as they are.
+- Paths from `browse` and `upload` are already URL-encoded.
+- `upload` returns `false` or nothing when it fails, and shows the server's message itself.
+- Client settings are shared by all worlds of a server, since they are in the browser's storage.
+
 ## Text
 - `FontConfig.getAvailableFonts()` lists the fonts that Foundry has loaded, including those the GM added.
 - A canvas silently uses another font until the right one is there. Wait for `document.fonts.load()` before drawing.

@@ -73,7 +73,9 @@ Marks made with the eraser go along with the thing they are on.
 
 **Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene of this world: pick it and click wherever you want one. Escape puts it away.
 
-*Export all* saves your stamps as a file, and *Import* adds them to another world. The pictures they use go along. Importing the same file twice does no harm.
+Stamps belong to the world you made them in. To have them in every world, press *Choose a folder* in the Stamp tool and pick or make one in Foundry's file browser, then pick the same folder in your other worlds. The stamps you already have are copied there. Each stamp is a picture file with everything it needs inside, so to share one, give someone the file, and to use one, put it into your folder. Foundry can't delete files, so a stamp you delete leaves an empty picture behind.
+
+*Export all* saves all stamps as a single file for people elsewhere, and *Import* reads it. Importing the same file twice does no harm.
 
 **Flattening.** When a layer is done, *Flatten* turns all its strokes into one picture. That keeps the scene small, and you can still paint on it and cut it up. Only the single strokes are gone, until you undo it.
 
