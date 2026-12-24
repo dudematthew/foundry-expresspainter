@@ -1,6 +1,6 @@
 import { apply, type Matrix } from "./placement";
 import { isPicture } from "./materials";
-import { halfWidth, isErase, isFrame, type PreparedOp } from "./prepare";
+import { halfWidth, isErase, isFrame, isText, type PreparedOp } from "./prepare";
 import { boundsOf, inPolygon, pad, segmentHits } from "./rect";
 import type { Point } from "./types";
 import type { Segment } from "./walls";
@@ -210,7 +210,8 @@ export function withoutDoubles(segments: readonly Segment[], walls: Iterable<Wal
 /** Where something painted is, for the walls on it. `slack` allows for walls that only roughly follow its edge. */
 export function zonesOf(item: PreparedOp, slack: number): Zone[] {
   const { op, spine, closed, extent, cuts } = item;
-  if (isErase(op)) return [];
+  // Nobody thinks of a label as something that stands on a wall.
+  if (isErase(op) || isText(op)) return [];
   if (cuts.some(isFrame) || (op.k === "shape" && isPicture(op.fill))) return [{ outline: extent }];
   const edge = { line: closed ? [...spine, spine[0]!] : spine, reach: halfWidth(item) + slack };
   return op.k === "shape" && closed && op.fill ? [{ outline: spine }, edge] : [edge];

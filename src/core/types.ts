@@ -58,6 +58,9 @@ export interface ShapeOp extends BaseOp {
   fill?: Paint;
   line?: Paint;
   width: number;
+  /** Written inside a rectangle instead of filling it, stretched to fit. `fill` is for the letters, `line` goes around them. */
+  text?: string;
+  font?: string;
   /** A door or window that was drawn along with a real one, and goes when that is changed. */
   opening?: boolean;
   /** As a cut: keep what is inside and take away the rest. */

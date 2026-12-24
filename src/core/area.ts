@@ -46,6 +46,35 @@ export function carve(ops: readonly PreparedOp[], hole: PreparedOp, patience = 2
   return { pieces, gone: [...gone], needed: rest.needed };
 }
 
+/** The edge of an area as something that takes away everything outside it. */
+export const frameOf = (outline: readonly Point[]): ShapeOp => ({ ...holeIn(outline, 0), outside: true });
+
+/** Leave of something only what is inside an area, or null if that is nothing. */
+export function confine<T extends Op>(op: T, outline: readonly Point[], erased = isErased): T | null {
+  const item = prepareOp("", op);
+  if (isInside(item, outline)) return op;
+  const inside = { ...op, cuts: [...(op.cuts ?? []), put(frameOf(outline), seenFrom(item, { dx: 0, dy: 0, r: 0 }))] };
+  return erased(prepareOp("", inside), []) ? null : inside;
+}
+
+/** The parts of a line that are inside an area. */
+export function runsInside(line: readonly Point[], outline: readonly Point[], step: number): Point[][] {
+  const runs: Point[][] = [];
+  let run: Point[] | null = null;
+  const visit = (p: Point) => {
+    if (!inPolygon(p, outline)) run = null;
+    else if (run) run.push(p);
+    else runs.push((run = [p]));
+  };
+  line.forEach((p, i) => {
+    const from = line[i - 1];
+    const steps = from ? Math.ceil(Math.hypot(p.x - from.x, p.y - from.y) / step) : 1;
+    for (let s = 1; s < steps; s++) visit({ x: from!.x + ((p.x - from!.x) * s) / steps, y: from!.y + ((p.y - from!.y) * s) / steps });
+    visit(p);
+  });
+  return runs;
+}
+
 /** Is all of something within an outline? */
 function isInside({ bounds }: PreparedOp, outline: readonly Point[]): boolean {
   return (

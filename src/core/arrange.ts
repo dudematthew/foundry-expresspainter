@@ -3,7 +3,7 @@ import { scratchContext } from "./materials";
 import {
   apply, placementOf, put, rotation, round, seenFrom, stretching, toLocal, toWorld, within, type Placement,
 } from "./placement";
-import { halfWidth, isErase, isFrame, prepareOp, type PreparedOp } from "./prepare";
+import { halfWidth, isErase, isFrame, isText, prepareOp, type PreparedOp } from "./prepare";
 import { boundsOf, inPolygon, intersects, pad, segmentHits, union } from "./rect";
 import type { Op, Paint, Point, Rect } from "./types";
 
@@ -155,13 +155,19 @@ export const resizing =
   (anchor: Point, sx: number, sy: number, angle: number): Change =>
   (op) => {
     const matrix = stretching(anchor, sx, sy, angle);
+    const thickness = Math.sqrt(sx * sy);
     const grow = <S extends Op>(op: S, from: Placement, to: Placement): S => {
       const pts = encodePoints(decodePoints(op.pts).map((p) => toLocal(apply(matrix, toWorld(p, from)), to)));
-      return { ...op, pts, ...(op.k === "stroke" && { size: round(op.size * Math.sqrt(sx * sy), 100) }) };
+      // An eraser stroke can have been cut too, if it was made within a selection.
+      const cuts = op.cuts?.map((cut) => put(grow(cut, within(from, placementOf(cut)), to), { dx: 0, dy: 0, r: 0 }));
+      return {
+        ...op, pts, ...(cuts && { cuts }),
+        ...(op.k === "stroke" && { size: round(op.size * thickness, 100) }),
+        ...(isText(op) && { width: round(op.width * thickness, 100) }),
+      };
     };
     const at = placementOf(op);
-    const cuts = op.cuts?.map((cut) => put(grow(cut, within(at, placementOf(cut)), at), { dx: 0, dy: 0, r: 0 }));
-    return { ...grow(op, at, at), ...(cuts && { cuts }) };
+    return grow(op, at, at);
   };
 
 /**

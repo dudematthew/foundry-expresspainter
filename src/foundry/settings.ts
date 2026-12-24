@@ -78,6 +78,7 @@ export function registerKeybindings(): void {
     painter.setWhole(!options.whole);
     if (view.tool !== "move") void ui.controls.activate({ control: LAYER_NAME, tool: "move" });
   });
+  register("stencil", [{ key: "KeyQ" }], ({ painter }) => painter.toggleStencil());
   register("walls", [{ key: "KeyW", modifiers: [SHIFT] }], ({ painter }) => painter.setWalls(!options.walls));
   register("sample", [{ key: "KeyI" }], ({ painter }) => painter.startSampling());
   register("pasteInPlace", [{ key: "KeyV", modifiers: [CONTROL, SHIFT] }], ({ painter }) => painter.paste(true));

@@ -22,13 +22,16 @@ export const MATERIALS: readonly Material[] = [
 /** Turns paints into canvas fill styles. */
 export interface Palette {
   /**
-   * The fill for a paint, or null while its image is still loading.
+   * The fill for a paint, the name of a `font:`, or null while its image is still loading.
    * @param frame  Where a picture goes.
    */
   style(paint: Paint, brush?: BrushKind, frame?: Rect): string | CanvasPattern | null;
 }
 
 export const hexOf = (...rgb: number[]): Paint => `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+/** A font for a canvas or a style sheet. */
+export const fontOf = (family: string, size: number): string => `${size}px "${family.replace(/["\\]/g, "")}", "Signika", sans-serif`;
 
 export const isPicture = (paint: Paint | undefined): boolean => !!paint?.startsWith("pic:");
 
@@ -48,6 +51,7 @@ export class PaintBox implements Palette {
     if (paint.startsWith("#")) {
       return brush === "pencil" || brush === "chalk" ? this.#grain(paint, brush) : paint;
     }
+    if (paint.startsWith("font:")) return this.#isFontReady(paint) ? paint.slice(5) : null;
     const cached = this.#patterns.get(paint);
     if (cached && !isPicture(paint)) return cached;
     const image = this.#image(paint);
@@ -66,13 +70,32 @@ export class PaintBox implements Palette {
 
   /** Resolves when every image is loaded or has failed. */
   async load(paints: Iterable<Paint>): Promise<void> {
-    const images = [...new Set(paints)].filter((p) => !p.startsWith("#")).map((p) => this.#image(p));
-    await Promise.allSettled(images.map((image) => image.decode()));
+    const all = [...new Set(paints)].filter((p) => !p.startsWith("#"));
+    await Promise.allSettled(all.map((p) => (p.startsWith("font:") ? this.#font(p) : this.#image(p).decode())));
   }
 
   /** Is an image here, or never going to be? Starts loading it if nobody has yet. */
   isSettled(paint: Paint): boolean {
-    return paint.startsWith("#") || this.#image(paint).complete;
+    return paint.startsWith("#") || (paint.startsWith("font:") ? this.#isFontReady(paint) : this.#image(paint).complete);
+  }
+
+  #fonts = new Map<string, Promise<void>>();
+  readonly #ready = new Set<string>();
+
+  #isFontReady(paint: Paint): boolean {
+    if (!this.#ready.has(paint)) void this.#font(paint).then(() => this.onLoad(paint));
+    return this.#ready.has(paint);
+  }
+
+  /** Browsers load a font when it is first used, and until then draw with another one. */
+  #font(paint: Paint): Promise<void> {
+    let loading = this.#fonts.get(paint);
+    if (!loading) {
+      // A font that isn't here is replaced by a similar one, which is better than no text at all.
+      loading = document.fonts.load(fontOf(paint.slice(5), 20)).then(() => {}, () => {}).then(() => void this.#ready.add(paint));
+      this.#fonts.set(paint, loading);
+    }
+    return loading;
   }
 
   #image(paint: Paint): HTMLImageElement {

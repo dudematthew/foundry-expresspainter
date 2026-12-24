@@ -26,6 +26,9 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 | Shift+W | See the walls and work on them, or not |
 | B, E | Brush, eraser |
 | L, R, O, P, F | Line, rectangle, ellipse, polygon, freeform area |
+| K | Fill, the paint bucket |
+| X | Text |
+| Q | Paint only inside the selection, or everywhere again |
 | `[` `]` or Shift+wheel | Size, or turn what is selected or the stamp |
 | Shift+click (brush, eraser) | Straight line from the last stroke |
 | Alt+click (brush), or I and a click | Eyedropper: take a color or texture from the map |
@@ -58,15 +61,23 @@ A floor that is resized shows more floor instead of bigger slabs, and its outlin
 
 Pasting also works in another scene. With a different grid there, things are scaled to cover as many squares as before. What you copied is kept until you reload the page.
 
+**Filling.** Press K and click: the inside of an outline, a floor between two lines, or the open map. The fill goes under the lines around it. Outlines you draw by hand don't have to close, and if the fill would run out through a doorway, it stops there. What counts is what you see, so lines on other layers stop it too, and so do walls while *Walls* is on. Clicking a floor with another texture replaces it.
+
+**Painting inside an area.** Select something and press Q, or the brush button in the panel. From then on, brushes, the eraser, shapes and the bucket only have an effect inside the dashed line. Q or Escape ends that, and V turns the area into a normal selection again.
+
+**Text.** Press X, click the map and type. Enter finishes, Shift+Enter starts a new line and Escape cancels. Click a text to change it, or delete all of it to remove it. Text is on a layer like everything else, so you can move, turn, resize and erase it.
+
 **Whole strokes.** Tick *Whole strokes* (Shift+V) to work with strokes and shapes as you drew them. Click one to select it, on any layer that isn't locked or hidden, and Shift+click or Shift+drag to select several. The palette then shows what they are painted with: click another color or texture to repaint them, or untick *Fill* or *Outline* to leave that out.
 
 Marks made with the eraser go along with the thing they are on.
 
 **Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene of this world: pick it and click wherever you want one. Escape puts it away.
 
+*Export all* saves your stamps as a file, and *Import* adds them to another world. The pictures they use go along. Importing the same file twice does no harm.
+
 **Flattening.** When a layer is done, *Flatten* turns all its strokes into one picture. That keeps the scene small, and you can still paint on it and cut it up. Only the single strokes are gone, until you undo it.
 
-**Layers.** Drag a layer above or below Tiles, Tokens and the rest. The eye hides it for everyone, the people icon makes it GM-only, and a double click lets you change its name and give it a color.
+**Layers.** Drag a layer above or below Tiles, Tokens and the rest. The eye hides it for everyone, the people icon makes it GM-only, and a double click lets you change its name and give it a color. Below the list you can duplicate a layer, or merge it with the paint layer right below.
 
 **Walls.** One switch in the panel decides whether you work on walls. The rule is simple: if you can see the walls, your tools touch them.
 
@@ -91,7 +102,9 @@ They are ordinary Foundry walls, and nothing links them to the paint. So this wo
 - Paint is saved in the scene itself, so it is copied and exported with it. 2,000 strokes take about half a megabyte. If a scene gets far beyond that, flatten finished layers.
 - GM-only layers are not drawn for players, but the data does reach their browser, as with hidden tokens. Someone who opens the developer tools could find it.
 - "Above tokens" sits at the scene's foreground elevation, so a token flying higher than that is drawn over it.
-- Flattened layers and tiles made from layers are saved in `worlds/<world>/express-painter`.
+- A merged layer keeps its strokes. If one of the two is see-through, or was erased with a soft edge, it becomes a picture instead, because only then it looks the same.
+- Fonts are the ones Foundry offers. Add your own in its settings under *Additional Fonts*.
+- Flattened layers, imported pictures and tiles made from layers are saved in `worlds/<world>/express-painter`.
 
 What comes next, and what the module can't do yet, is in the [roadmap](ROADMAP.md).
 

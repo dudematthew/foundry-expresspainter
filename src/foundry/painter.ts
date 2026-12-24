@@ -1,3 +1,4 @@
+import { confine, frameOf, runsInside } from "../core/area";
 import { encodePoints } from "../core/codec";
 import { hexOf, isPicture, PaintBox, scratchContext } from "../core/materials";
 import { applyPatches, DELETE, dropLayer, dropOps, setField, setLayer, setOp, type Patch } from "../core/patch";
@@ -12,12 +13,14 @@ import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
 import { createStrokeTool, isToolName, TOOLS } from "../tools";
 import type { Easel, OpDraft, Tool } from "../tools/tool";
 import { PainterPanel } from "../ui/panel";
-import { isFreehand, options, sizeKey, stepSize, view } from "../ui/state.svelte";
+import { isFreehand, options, sizeKey, stepSize, view, type ToolName } from "../ui/state.svelte";
 import { Arranger, type ArrangerHost } from "./arranger";
 import { LAYER_NAME, MODULE_ID, t } from "./constants";
-import { flattenLayer, layerToTile, layerToWalls, newWalls } from "./convert";
+import { flattenLayer, layerToTile, layerToWalls, mergeLayers, newWalls } from "./convert";
 import { Draft } from "./draft";
+import { Filler } from "./filler";
 import { LayerView } from "./layer-view";
+import { Letterer } from "./letterer";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
 import { PointerInput, type PointerTarget } from "./pointer";
 import { Opener } from "./opener";
@@ -34,6 +37,9 @@ const PIPETTE = `url("data:image/svg+xml,${encodeURIComponent(
 /** How close to the grid something has to get to click into place, in screen pixels. */
 const MAGNET = 8;
 
+/** Tools that can be limited to an area. The others deal with whole things, which would only be cut to pieces. */
+const LIMITED: readonly ToolName[] = ["brush", "eraser", "line", "rect", "ellipse", "polygon", "free", "fill"];
+
 const isEraser = (op: OpDraft): boolean => op.k === "stroke" && !!op.erase;
 
 /** Another GM's stroke disappears if nothing is heard of it for this long. */
@@ -46,6 +52,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly stamp = new Stamper(this);
   readonly walls = new WallView(() => (this.#seesWalls ? this.#store!.docs.walls.values() : []), () => this.zoom);
   readonly openings = new Opener(this, (point, reach) => this.items.pick(point, reach)?.layer ?? null);
+  readonly filling = new Filler(this, () => this.#box, () => this.#stencil);
+  readonly letters = new Letterer(this, (point) => this.items.pick(point, 4 / this.zoom));
   readonly #views = new Map<string, LayerView>();
   readonly #expiry = new Map<string, number>();
   readonly #pointer = new PointerInput(this, () => this.#origin);
@@ -97,6 +105,9 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   close(): void {
+    // What was typed isn't lost.
+    this.letters.finish();
+    this.#limit(null);
     // Foundry may have torn down the sprites already, so from here on nothing may be redrawn.
     if (this.#store) this.#store.onChange = this.#store.docs.onWalls = () => {};
     this.#closing = true;
@@ -121,6 +132,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   deactivate(): void {
+    this.#limit(null);
     this.#active = false;
     this.walls.redraw();
     this.#pointer.stop();
@@ -199,7 +211,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       // A layer that was just flattened keeps its strokes until the picture has arrived.
       const waiting = Object.values(ops).flatMap(paintsOf).filter((p) => isPicture(p) && !this.#box!.isSettled(p)).length > 0;
       this.#waiting ||= waiting;
-      layerView.sync(meta, waiting ? null : this.items.shown(id, ops), foreground);
+      layerView.sync(meta, waiting ? null : this.letters.shown(id, this.items.shown(id, ops)), foreground);
     }
     if (!game.user.isGM) return;
     const stack = buildStack(doc.layers);
@@ -240,6 +252,9 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#drawCursor();
     this.items.redraw();
     this.walls.redraw();
+    this.letters.place();
+    // By the next frame the map is sure to be where it is going.
+    if (this.letters.open) requestAnimationFrame(() => this.letters.place());
   }
 
   /** Players don't even draw a layer that is for the GM. */
@@ -256,13 +271,25 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.cancel();
     const name = ui.controls.control?.name === LAYER_NAME ? ui.controls.tool?.name : undefined;
     if (isToolName(name)) view.tool = name;
+    if (view.tool === "move" && this.#stencil) {
+      // Back in the Select tool, the area is a selection again.
+      const outline = this.#stencil;
+      this.#limit(null);
+      this.#tool?.choose?.(outline);
+    }
+    if (LIMITED.includes(view.tool)) this.#lastTool = view.tool;
+    this.items.limit(LIMITED.includes(view.tool) ? this.#stencil : null);
     view.sampling = false;
     // There is nothing to put a door into as long as you can't see the walls.
     if (view.tool === "door") options.walls = true;
     this.walls.redraw();
     this.items.hover(null);
-    this.setCursor("crosshair");
+    this.setCursor(this.#plainCursor);
     this.#drawCursor();
+  }
+
+  get #plainCursor(): string {
+    return view.tool === "text" ? "text" : "crosshair";
   }
 
   get busy(): boolean {
@@ -334,6 +361,33 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     options.whole = whole;
   }
 
+  /* ----------------------------------------- Stencil ----------------------------------------- */
+
+  /** Painting only has an effect inside this. */
+  #stencil: Point[] | null = null;
+  #lastTool: ToolName = "brush";
+
+  #limit(outline: Point[] | null): void {
+    this.#stencil = outline;
+    view.stencil = !!outline;
+    this.items.limit(outline);
+  }
+
+  /** Use the selection as a stencil and go on painting, or stop doing that. False if nothing is selected. */
+  toggleStencil(): boolean {
+    if (this.busy) return true;
+    if (this.#stencil) {
+      this.#limit(null);
+      return true;
+    }
+    const outline = view.tool === "move" ? this.#tool?.outline : null;
+    if (!outline) return false;
+    // Selecting may have switched to the layer with the floor, but painting goes on where it was.
+    this.items.goBack();
+    void ui.controls.activate({ control: LAYER_NAME, tool: this.#lastTool }).then(() => this.#limit(outline));
+    return true;
+  }
+
   selectAll(): boolean {
     if (this.busy) return true;
     if (view.tool === "move") return this.#tool?.selectAll?.() ?? false;
@@ -354,6 +408,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       this.stamp.hide();
       return true;
     }
+    if (!this.busy && this.#stencil && LIMITED.includes(view.tool)) return this.toggleStencil();
     if (!this.busy && !this.#tool?.selected) return false;
     this.cancel();
     return true;
@@ -387,7 +442,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       this.items.hover(null);
       return this.setCursor(PIPETTE);
     }
-    if (isFreehand()) this.setCursor("crosshair");
+    if (isFreehand() || view.tool === "text") this.setCursor(this.#plainCursor);
     this.#tool?.hover?.(event);
   }
 
@@ -423,7 +478,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   startSampling(): void {
     this.cancelStroke();
     view.sampling = !view.sampling;
-    this.setCursor(view.sampling ? PIPETTE : "crosshair");
+    this.setCursor(view.sampling ? PIPETTE : this.#plainCursor);
     this.#drawCursor();
   }
 
@@ -434,7 +489,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   #sample(at: Point): void {
     view.sampling = false;
-    this.setCursor("crosshair");
+    this.setCursor(this.#plainCursor);
     const paint = this.items.sample(at, 4 / this.zoom) ?? this.#mapColor(at);
     if (paint) this.usePaint(paint);
     else ui.notifications.warn(t("Warn.NoPaint"));
@@ -448,7 +503,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     if (view.tool === "move" && this.#tool?.recolor?.(view.look?.fillable ? view.well : "line", paint)) return;
     if (view.tool === "eraser") void ui.controls.activate({ control: LAYER_NAME, tool: "brush" });
     const shape = view.tool === "rect" || view.tool === "ellipse" || view.tool === "polygon" || view.tool === "free";
-    if (shape && view.well === "fill") Object.assign(options, { fill: paint, fillOn: true });
+    if (view.tool === "text") options.textPaint = paint;
+    else if (view.tool === "fill" || (shape && view.well === "fill")) Object.assign(options, { fill: paint, fillOn: true });
     else Object.assign(options, { paint, ...(shape && { lineOn: true }) });
   }
 
@@ -531,7 +587,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   show(op: OpDraft, points: Point[], dirty?: Rect): void {
-    this.#draft?.show(op, points, dirty);
+    this.#draft?.show(this.#stencil ? { ...op, cuts: [frameOf(this.#stencil)] } : op, points, dirty);
     if (isEraser(op) && options.walls) this.#cutting ||= requestAnimationFrame(() => this.#showCut(op, points));
   }
 
@@ -547,7 +603,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   #cutBy(op: OpDraft, points: Point[]): CutWalls | null {
     if (op.k !== "stroke" || !options.walls || !this.#store) return null;
-    const cut = cutWalls(this.#store.docs.walls.values(), [{ line: points, reach: op.size / 2 }], () => foundry.utils.randomID());
+    const lines = this.#stencil ? runsInside(points, this.#stencil, 4) : [points];
+    const cut = cutWalls(this.#store.docs.walls.values(), lines.map((line) => ({ line, reach: op.size / 2 })), () => foundry.utils.randomID());
     return cut.before.length ? cut : null;
   }
 
@@ -557,7 +614,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     if (!draft || !store) return;
     draft.stop();
     cancelLive();
-    const op = { ...draftOp, t: store.clock(draft.layer)(), pts: encodePoints(points) } as Op;
+    const whole = { ...draftOp, t: store.clock(draft.layer)(), pts: encodePoints(points) } as Op;
+    const op = this.#stencil ? confine(whole, this.#stencil) : whole;
+    if (!op) {
+      // All of it was outside the area.
+      this.#draft = draft;
+      return this.discard();
+    }
     if (isEraser(draftOp)) return this.#commitErasing(draft, store, op, this.#cutBy(draftOp, points));
     const segments = options.walls && op.k === "shape" ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
     const after = newWalls(store, segments);
@@ -690,6 +753,45 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     view.selected = id;
     if (undoable) store.commit(patches);
     else store.adjust(patches);
+  }
+
+  /** Like Photoshop, the copy lies right on top and is selected. Walls don't belong to a layer, so they aren't doubled. */
+  duplicateLayer(id: string): void {
+    this.#change((layers) => {
+      const { ops } = this.#store!.doc;
+      const copy = foundry.utils.randomID();
+      const names = new Set(Object.values(layers).map((l) => l.name));
+      let name = t("Layer.Copy", { name: layers[id]!.name });
+      for (let n = 2; names.has(name); n++) name = `${t("Layer.Copy", { name: layers[id]!.name })} ${n}`;
+      const meta: LayerMeta = { ...layers[id]!, name, sort: topSort(layers, layers[id]!.slot) };
+      const trial = { ...layers, [copy]: meta };
+      view.selected = copy;
+      return [
+        setLayer(copy, meta), ...moveLayer(trial, copy, id, "above"),
+        // As a whole, so that undo leaves nothing behind.
+        { path: ["ops", copy], value: Object.fromEntries(Object.values(ops[id] ?? {}).map((op) => [foundry.utils.randomID(), op])) },
+      ];
+    });
+  }
+
+  /** Put a layer onto the one below it. */
+  async mergeLayer(id: string): Promise<void> {
+    this.cancel();
+    const store = this.#store;
+    const at = view.stack.findIndex((row) => row.id === id);
+    const [upper, lower] = [view.stack[at], view.stack[at + 1]];
+    if (!store || this.#flattening || upper?.kind !== "paint" || lower?.kind !== "paint") return;
+    for (const { meta } of [upper, lower]) {
+      if (meta.locked || !meta.visible) return void ui.notifications.warn(t(meta.locked ? "Warn.Locked" : "Warn.Hidden", { name: meta.name }));
+    }
+    // Otherwise players would suddenly see what is only for the GM, or no longer see what they could.
+    if (upper.meta.gm !== lower.meta.gm) return void ui.notifications.warn(t("Warn.MergeGM"));
+    this.#flattening = true;
+    try {
+      await mergeLayers(store, id, lower.id, (layer) => this.#views.get(layer)!.surface, this.#box!);
+    } finally {
+      this.#flattening = false;
+    }
   }
 
   /** Change a layer's settings. Showing, hiding and fading aren't undo steps, just as in Photoshop. */

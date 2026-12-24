@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+- New tool *Fill* (K): click inside an outline, on a floor or on the open map. It goes under the lines, closes the small gaps in hand-drawn outlines and stops at doorways. Lines on other layers count too, and walls while *Walls* is on
+- New tool *Text* (X): click the map and type, with any font Foundry offers. Click a text to change it
+- Paint only inside a selection: select something and press Q. Works with brushes, the eraser, shapes and the bucket
+- Duplicate a layer, or merge it with the one below
+- Export stamps as a file and import them in another world, along with the pictures they use
+- Fixed: a soft eraser mark on something that was turned could be cut off
+
 ## 0.4.0
 
 - **Walls** switch (Shift+W), which replaces *Build walls*. While it is on you see the scene's walls, and your tools work on them along with the paint: shapes get walls, the eraser cuts them, and what you select takes its walls along when it is moved, turned, resized, copied or deleted. While it is off, walls are left alone

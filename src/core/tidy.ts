@@ -1,6 +1,6 @@
 import { alongEdge, covers, isCut, mayErase } from "./arrange";
 import { scratchContext } from "./materials";
-import { isErase, type PreparedOp } from "./prepare";
+import { isErase, isText, type PreparedOp } from "./prepare";
 import { drawOp } from "./rasterize";
 import { boundsOf, inPolygon } from "./rect";
 import type { Point } from "./types";
@@ -52,13 +52,13 @@ let paper: CanvasRenderingContext2D | undefined;
 /** Is nothing to be seen of something under these eraser strokes? */
 export function isErased(item: PreparedOp, erasers: readonly PreparedOp[]): boolean {
   // Most things are only touched, and a few points are enough to tell.
-  if (samples(item).some((p) => !isCut(item, p) && !erasers.some((eraser) => covers(eraser, p, 0)))) return false;
+  if (!isText(item.op) && samples(item).some((p) => !isCut(item, p) && !erasers.some((eraser) => covers(eraser, p, 0)))) return false;
 
   // Then draw it in solid black and look. Its real paint could be a texture that hasn't loaded yet.
   const { x, y, w, h } = item.bounds;
   const scale = Math.min(1, Math.sqrt(MOST / (w * h)));
-  const ink = { style: () => "#000000" };
-  const solid = { ...item, op: { ...item.op, a: 1 } };
+  const ink = { style: (paint: string) => (paint.startsWith("font:") ? paint.slice(5) : "#000000") };
+  const solid = { ...item, op: { ...item.op, a: 1, erase: false } };
   const ctx = (paper ??= scratchContext(TILE, TILE, { willReadFrequently: true }));
   for (let top = 0; top < h * scale; top += TILE) {
     for (let left = 0; left < w * scale; left += TILE) {

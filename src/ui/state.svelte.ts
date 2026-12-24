@@ -3,7 +3,7 @@ import type { StackRow } from "../core/stack";
 import type { BrushKind, Paint } from "../core/types";
 import type { Opening, WallType } from "../foundry/wall-types";
 
-export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "door" | "stamp";
+export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "fill" | "text" | "door" | "stamp";
 
 /** What the GM has set up. Remembered per browser. */
 export interface ToolOptions {
@@ -30,6 +30,11 @@ export interface ToolOptions {
   wallType: WallType;
   /** What to put into a wall. */
   opening: Opening;
+  textFont: string;
+  textSize: number;
+  textPaint: Paint;
+  /** An outline that keeps text readable on any map. */
+  textOutline: boolean;
   /** The chosen stamp, and how large it is compared with the original. */
   stamp: string | null;
   stampSize: number;
@@ -54,6 +59,10 @@ export const options: ToolOptions = $state({
   walls: false,
   wallType: "normal",
   opening: "door",
+  textFont: "Signika",
+  textSize: 48,
+  textPaint: "#f5f1e6",
+  textOutline: true,
   stamp: null,
   stampSize: 1,
   images: [],
@@ -70,6 +79,8 @@ export const view = $state({
   picked: 0,
   /** Is a part of the picture selected? */
   area: false,
+  /** Is painting limited to an area? */
+  stencil: false,
   /** What they are painted with, if anything is selected. */
   look: null as Look | null,
   /** Which paint of a shape the palette sets. */
@@ -92,10 +103,20 @@ export function stepSize(direction: number): void {
     const next = v * 1.12 ** direction;
     return Math.min(600, Math.max(1, Math.abs(next - v) < 1 ? v + Math.sign(direction) : Math.round(next)));
   };
-  if (view.tool === "move" || view.tool === "stamp" || view.tool === "door") return;
-  if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);
+  if (["move", "stamp", "door", "fill"].includes(view.tool)) return;
+  if (view.tool === "text") options.textSize = Math.max(6, step(options.textSize));
+  else if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);
   else options.lineWidth = step(options.lineWidth);
 }
+
+/** Do something each time what `read` looks at changes. Returns a function that ends it. */
+export const watch = (read: () => unknown, run: () => void): (() => void) =>
+  $effect.root(() => {
+    $effect(() => {
+      read();
+      run();
+    });
+  });
 
 /** Call `save` a moment after the options change. */
 export function rememberOptions(saved: Partial<ToolOptions>, save: (value: ToolOptions) => void): void {

@@ -114,7 +114,7 @@ export class Arranger implements Items {
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     this.#carried?.float?.view.destroy();
-    this.#carried = this.#marks = this.#hovered = null;
+    this.#carried = this.#marks = this.#hovered = this.#stencil = null;
     this.#drawn = { ids: new Set() };
   }
 
@@ -255,6 +255,7 @@ export class Arranger implements Items {
       marks.lineStyle(3 * pixel, 0x000000, alpha * 0.6).drawPolygon(flat);
       marks.lineStyle(pixel, color, alpha).drawPolygon(flat);
     };
+    if (this.#stencil) drawDashes(marks, this.#stencil, pixel);
     const { ids, area, part } = this.#drawn;
     if (part) {
       const matrix = this.#carried?.matrix ?? IDENTITY;
@@ -547,6 +548,15 @@ export class Arranger implements Items {
 
   #dashed = false;
 
+  #stencil: Point[] | null = null;
+
+  /** Show the area that painting is limited to. */
+  limit(outline: Point[] | null): void {
+    if (this.#stencil === outline) return;
+    this.#stencil = outline;
+    this.redraw();
+  }
+
   mark(area: Area | null, drawing?: Point[]): void {
     this.#dashed = !!drawing;
     this.#drawn = { ids: new Set(), area: drawing, part: area };
@@ -573,13 +583,23 @@ export class Arranger implements Items {
     return this.#gripAt(this.frameOf(area), point);
   }
 
+  #left: { from: string; to: string } | null = null;
+
+  /** Go back to the layer that was selected before `find` went to another one. */
+  goBack(): void {
+    if (this.#left && view.selected === this.#left.to && this.host.store?.doc.layers[this.#left.from]) view.selected = this.#left.from;
+    this.#left = null;
+  }
+
   find(outline: Point[]): void {
+    this.#left = null;
     const hole = prepareOp("", holeIn(outline, 0));
     const paints = (layer: string) =>
       this.host.viewOf(layer)?.surface.ops.some((o) => !isErase(o.op) && erases(hole, o)) ?? false;
     if (!view.selected || paints(view.selected)) return;
     for (const row of buildStack(this.host.store?.doc.layers ?? {})) {
       if (row.kind === "fixed" || row.meta.locked || !row.meta.visible || !paints(row.id)) continue;
+      this.#left = { from: view.selected, to: row.id };
       view.selected = row.id;
       return;
     }

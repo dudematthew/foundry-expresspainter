@@ -28,6 +28,21 @@ export interface Easel {
   readonly items: Items;
   readonly stamp: Stamping;
   readonly openings: Openings;
+  readonly filling: Filling;
+  readonly letters: Lettering;
+}
+
+/** The paint bucket. */
+export interface Filling {
+  fill(at: Point): void;
+}
+
+/** Writing on the map. */
+export interface Lettering {
+  /** Is something being written? */
+  readonly open: boolean;
+  start(at: Point): void;
+  finish(): void;
 }
 
 /** Putting doors and windows into walls. Without a start, a click takes one square around the point. */
@@ -170,6 +185,10 @@ export interface Tool {
   /** Select these, which are on the selected layer. */
   take?(ids: string[]): void;
   selectAll?(): boolean;
+  /** The outline of the selected part of the picture. */
+  readonly outline?: Point[] | null;
+  /** Select this part of the picture. */
+  choose?(outline: Point[]): void;
   /** The pointer left the map. */
   leave?(): void;
   /** What is on the canvas changed. */

@@ -34,6 +34,10 @@
     ["line", "lineOn"],
   ] as const;
 
+  /** What Foundry offers for its own texts, and whatever is in use already. */
+  const { FontConfig } = foundry.applications.settings.menus as unknown as { FontConfig: { getAvailableFonts(): string[] } };
+  const fonts = $derived([...new Set([...FontConfig.getAvailableFonts(), options.textFont])].sort());
+
   const hasFill = $derived(view.tool !== "line");
   const editing = $derived(hasFill ? view.well : "line");
 
@@ -47,6 +51,12 @@
 </script>
 
 <section class="tool">
+  {#if view.stencil && !["move", "stamp", "door", "text"].includes(view.tool)}
+    <div class="stencil" role="status">
+      <span>{t("Stencil.On")}</span>
+      <button type="button" data-tooltip={t("Stencil.offHint")} onclick={() => painter.toggleStencil()}>{t("Stencil.Off")}</button>
+    </div>
+  {/if}
   {#if view.tool === "brush"}
     <div class="segments" role="radiogroup" aria-label={t("Brush.Label")}>
       {#each BRUSHES as [kind, icon] (kind)}
@@ -68,6 +78,11 @@
     </div>
     <div class="picked">
       <span>{view.area ? t("Move.Area") : view.picked ? t("Move.Selected", { count: String(view.picked) }) : t("Move.None")}</span>
+      {#if !options.whole}
+        <button type="button" disabled={!view.area} aria-label={t("Move.stencil")} data-tooltip={t("Move.stencil")} onclick={() => painter.toggleStencil()}>
+          <i class="fa-solid fa-brush" inert></i>
+        </button>
+      {/if}
       <button type="button" disabled={!view.picked && !view.area} aria-label={t("Move.stamp")} data-tooltip={t("Move.stamp")} onclick={() => void painter.saveStamp()}>
         <i class="fa-solid fa-stamp" inert></i>
       </button>
@@ -102,6 +117,21 @@
         </button>
       {/each}
     </div>
+  {:else if view.tool === "fill"}
+    <PaintPicker {painter} bind:value={options.fill} />
+  {:else if view.tool === "text"}
+    <PaintPicker {painter} bind:value={options.textPaint} />
+    <label class="font">{t("Text.font")}
+      <select bind:value={options.textFont}>
+        {#each fonts as font (font)}
+          <option value={font} style:font-family={`"${font}"`}>{font}</option>
+        {/each}
+      </select>
+    </label>
+    <Slider label={t("Option.size")} bind:value={options.textSize} min={6} max={600} curve unit="px" />
+    <div class="checks">
+      <label data-tooltip={t("Text.outlineHint")}><input type="checkbox" bind:checked={options.textOutline} />{t("Shape.line")}</label>
+    </div>
   {:else if view.tool === "stamp"}
     <StampPicker />
   {:else if view.tool !== "eraser"}
@@ -125,21 +155,25 @@
   {/if}
 
   {#if view.tool !== "move" && view.tool !== "stamp" && view.tool !== "door"}
-    {#if isFreehand()}
+    {#if view.tool === "fill" || view.tool === "text"}
+      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
+    {:else if isFreehand()}
       <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" />
     {:else}
       <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" />
     {/if}
-    {#if view.tool !== "eraser"}
+    {#if view.tool !== "eraser" && view.tool !== "fill" && view.tool !== "text"}
       <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
     {/if}
-    <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
+    {#if view.tool !== "fill" && view.tool !== "text"}
+      <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
+    {/if}
     {#if isFreehand() || view.tool === "free"}
       <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent />
     {/if}
   {/if}
 
-  {#if !isFreehand() && view.tool !== "free"}
+  {#if !isFreehand() && view.tool !== "free" && view.tool !== "fill" && view.tool !== "text"}
     <div class="checks">
       <label data-tooltip={t("Option.snapHint")}><input type="checkbox" bind:checked={options.snap} />{t("Option.snap")}</label>
       {#if view.tool === "move"}
@@ -226,6 +260,52 @@
   }
   .picked i {
     margin: 0;
+  }
+  .stencil {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 8px;
+    border: 1px dashed var(--color-warm-1);
+    border-radius: 4px;
+    font-size: var(--font-size-12);
+  }
+  .stencil span {
+    flex: 1;
+  }
+  .stencil button {
+    width: auto;
+    min-height: 0;
+    height: 24px;
+    font-size: inherit;
+  }
+  .font {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .font select {
+    flex: 1;
+    min-width: 0;
+  }
+  /* The field for typing on the map. It is outside the panel, and has to look like what comes out in the end. */
+  :global(textarea.express-painter-text) {
+    position: fixed;
+    z-index: var(--z-index-canvas, 0);
+    box-sizing: content-box;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    resize: none;
+    border: none;
+    outline: 1px dashed #fff;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 4px rgb(0 0 0 / 0.25);
+    background: none;
+    text-align: center;
+    white-space: pre;
+    paint-order: stroke fill;
+    min-height: 0;
   }
   .checks {
     display: flex;

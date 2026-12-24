@@ -7,7 +7,7 @@
   let { painter }: { painter: Painter } = $props();
 
   /** Shapes build walls, and what the brush paints gets them from the buttons below the layers. Nothing else does. */
-  const builds = $derived(!["eraser", "move", "door", "stamp"].includes(view.tool));
+  const builds = $derived(!["eraser", "move", "door", "stamp", "fill", "text"].includes(view.tool));
 </script>
 
 <section>

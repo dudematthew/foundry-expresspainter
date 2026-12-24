@@ -1,12 +1,13 @@
+import { copiesOf } from "../core/arrange";
 import { encodePoints } from "../core/codec";
 import { isPicture, type PaintBox } from "../core/materials";
-import { DELETE, dropLayer, setOp, type Patch } from "../core/patch";
-import { paintsOf, sameOp } from "../core/prepare";
+import { DELETE, dropLayer, setField, setOp, type Patch } from "../core/patch";
+import { isErase, paintsOf, sameOp } from "../core/prepare";
 import { pad } from "../core/rect";
 import type { Surface } from "../core/surface";
-import type { Op } from "../core/types";
+import type { LayerMeta, Op } from "../core/types";
 import { withoutDoubles, type Wall } from "../core/wallcut";
-import { options } from "../ui/state.svelte";
+import { options, view } from "../ui/state.svelte";
 import { PaintMask, wallsAlongLines, wallsAroundPaint, type Segment } from "../core/walls";
 import { MODULE_ID, t } from "./constants";
 import { placeInScene } from "./layer-view";
@@ -64,28 +65,74 @@ export async function flattenLayer(store: PaintStore, id: string, surface: Surfa
   const ops = Object.values(before);
   if (ops.length === 1 && ops[0]!.k === "shape" && isPicture(ops[0]!.fill)) return void ui.notifications.info(t("Warn.Flat"));
 
+  const picture = await pictureOf(meta.name, surface, box, 1);
+  if (!picture) return;
+  // Uploading takes a moment, in which someone may have changed what is in the picture.
+  if (hasChanged(store, id, before)) return void ui.notifications.warn(t("Warn.Changed"));
+  store.commit([...dropsOf(id, before), setOp(id, foundry.utils.randomID(), picture)]);
+  ui.notifications.info(t("Done.Flat", { name: meta.name }));
+}
+
+/** Put everything on a layer onto the one below, which looks the same and is a single undo step. */
+export async function mergeLayers(store: PaintStore, upper: string, lower: string, surfaceOf: (id: string) => Surface, box: PaintBox): Promise<void> {
+  const [top, bottom] = [store.doc.layers[upper]!, store.doc.layers[lower]!];
+  const before = [upper, lower].map((id) => ({ ...store.doc.ops[id] }));
+  const above = surfaceOf(upper).ops;
+  // An eraser stroke may only erase what was on its own layer, so it becomes part of the things it touched.
+  let added: Op[] = copiesOf(above, new Set(above.filter((o) => !isErase(o.op)).map((o) => o.id)));
+  const patches: Patch[] = [];
+  const faded = async (id: string, meta: LayerMeta) => {
+    // A see-through layer is seen through as a whole. Only as one picture does it stay like that.
+    await box.load(surfaceOf(id).ops.flatMap((o) => paintsOf(o.op)));
+    return surfaceOf(id).bounds ? pictureOf(meta.name, surfaceOf(id), box, meta.opacity) : null;
+  };
+  // What a soft eraser leaves half visible lets the things under it through once each has its own marks.
+  const isSoft = above.some(({ op }) => isErase(op) && op.soft > 0);
+  if ((top.opacity < 1 || isSoft) && added.length) {
+    const picture = await faded(upper, top);
+    if (!picture) return;
+    added = [picture];
+  }
+  if (bottom.opacity < 1) {
+    const picture = await faded(lower, bottom);
+    if (!picture && surfaceOf(lower).bounds) return;
+    patches.push(...dropsOf(lower, before[1]!), setField(lower, "opacity", 1));
+    if (picture) patches.push(setOp(lower, foundry.utils.randomID(), picture));
+  }
+  const isNew = [upper, lower].some((id, i) => Object.keys(store.doc.ops[id] ?? {}).length !== Object.keys(before[i]!).length);
+  if (isNew || hasChanged(store, upper, before[0]!) || hasChanged(store, lower, before[1]!)) return void ui.notifications.warn(t("Warn.Changed"));
+  const time = store.clock(lower);
+  patches.push(...added.map((op) => setOp(lower, foundry.utils.randomID(), { ...op, t: time() })), ...dropLayer(upper));
+  view.selected = lower;
+  store.commit(patches);
+}
+
+const dropsOf = (layer: string, ops: Record<string, Op>): Patch[] => Object.keys(ops).map((key) => ({ path: ["ops", layer, key], value: DELETE }));
+
+function hasChanged(store: PaintStore, id: string, before: Record<string, Op>): boolean {
+  const now = store.doc.ops[id] ?? {};
+  return !store.doc.layers[id] || Object.entries(before).some(([key, op]) => !now[key] || !sameOp(op, now[key]!));
+}
+
+/** Everything on a layer as one picture, or null after telling the GM that it didn't work. */
+async function pictureOf(name: string, surface: Surface, box: PaintBox, opacity: number): Promise<Op | null> {
+  const newest = Math.max(...surface.ops.map(({ op }) => op.t));
   // A clear rim, so that the edge of the picture is never seen.
-  const area = pad(surface.bounds, 2);
+  const area = pad(surface.bounds!, 2);
   const [x, y] = [Math.floor(area.x), Math.floor(area.y)];
   const [w, h] = [Math.ceil(area.x + area.w) - x, Math.ceil(area.y + area.h) - y];
   const scale = Math.min(surface.resolution, MAX_TEXTURE / Math.max(w, h));
-  const src = await upload(surface.render({ x, y, w, h }, scale), meta.name);
+  const src = await upload(surface.render({ x, y, w, h }, scale), name);
   const paint = `pic:${src}`;
   if (src) await box.load([paint]);
-  if (!src || !box.style(paint)) return void ui.notifications.error(t("Error.Upload"));
-
-  // Uploading takes a moment, in which someone may have changed what is in the picture.
-  const now = store.doc.ops[id] ?? {};
-  if (!store.doc.layers[id] || Object.entries(before).some(([key, op]) => !now[key] || !sameOp(op, now[key]!))) {
-    return void ui.notifications.warn(t("Warn.Changed"));
+  if (!src || !box.style(paint)) {
+    ui.notifications.error(t("Error.Upload"));
+    return null;
   }
-  const picture: Op = {
-    k: "shape", shape: "rect", fill: paint, width: 0, a: 1, soft: 0,
-    t: Math.max(...ops.map((op) => op.t)), pts: encodePoints([{ x, y }, { x: x + w, y: y + h }]),
+  return {
+    k: "shape", shape: "rect", fill: paint, width: 0, a: opacity, soft: 0,
+    t: newest, pts: encodePoints([{ x, y }, { x: x + w, y: y + h }]),
   };
-  const drops = Object.keys(before).map((key): Patch => ({ path: ["ops", id, key], value: DELETE }));
-  store.commit([...drops, setOp(id, foundry.utils.randomID(), picture)]);
-  ui.notifications.info(t("Done.Flat", { name: meta.name }));
 }
 
 /** Build walls from a layer. The layer itself stays as it is. */
@@ -129,8 +176,14 @@ export function newWalls(store: PaintStore, segments: Segment[]): Wall[] {
 /** Save a picture in the world's own folder, which unlike the module's folder survives updates and moves with the world. */
 async function upload(picture: HTMLCanvasElement, name: string): Promise<string | null> {
   const blob = await new Promise<Blob | null>((done) => picture.toBlob(done, "image/webp", 0.92));
-  if (!blob) return null;
-  const extension = blob.type === "image/webp" ? "webp" : "png";
+  return blob && saveFile(blob, name);
+}
+
+const EXTENSIONS: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
+
+export async function saveFile(blob: Blob, name: string): Promise<string | null> {
+  const extension = EXTENSIONS[blob.type];
+  if (!extension) return null;
   const picker = foundry.applications.apps.FilePicker.implementation;
   const folder = `worlds/${game.world.id}/${MODULE_ID}`;
   try {

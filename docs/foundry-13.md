@@ -44,6 +44,11 @@ Checked against the client source of 13.351, which every install has in `resourc
 - Foundry's CSS has `.hidden { display: none !important }`, and `--button-*` variables exist only on buttons.
 - Module styles go in the `modules` CSS layer automatically and win over Foundry's without `!important`.
 
+## Text
+- `FontConfig.getAvailableFonts()` lists the fonts that Foundry has loaded, including those the GM added.
+- A canvas silently uses another font until the right one is there. Wait for `document.fonts.load()` before drawing.
+- Keys go to a focused `textarea` and not to Foundry's shortcuts (`KeyboardManager#hasFocus`). A click on the canvas takes the focus away after `pointerdown`, so give it to a field on `pointerup`.
+
 ## PIXI
 - Foundry has PIXI 7.4.3 as a global. Never bundle PIXI.
 - `PIXI.Graphics` can't fill self-crossing outlines properly, and every freehand stroke crosses itself. Canvas 2D can, which is why strokes are drawn there and uploaded as textures.

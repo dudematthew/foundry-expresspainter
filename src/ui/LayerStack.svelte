@@ -27,6 +27,9 @@
   const markOf = (row: string) => (over?.id === row ? over.side : undefined);
   const meta = $derived(current?.kind === "paint" ? current.meta : null);
 
+  /** Onto another paint layer, that is. Merging past Tiles or Tokens would change what covers what. */
+  const mergeable = $derived(view.stack[view.stack.findIndex((row) => row.id === view.selected) + 1]?.kind === "paint");
+
   function dragOver(event: DragEvent, id: string): void {
     if (!dragged) return;
     event.preventDefault();
@@ -150,6 +153,8 @@
       <p>{t("Layer.heavy")} <button type="button" onclick={() => void painter.flatten(id)}>{t("Layer.flatten")}</button></p>
     {/if}
     <footer>
+      {@render action("fa-clone", "Action.duplicate", () => painter.duplicateLayer(id))}
+      {@render action("fa-down-to-line", "Action.merge", () => void painter.mergeLayer(id), !mergeable)}
       {@render action("fa-image", "Action.flatten", () => void painter.flatten(id))}
       {@render action("fa-cube", "Action.toTile", () => void painter.toTile(id))}
       {@render action("fa-block-brick", "Action.wallsLines", () => void painter.toWalls(id, "lines"))}
@@ -198,6 +203,7 @@
   }
   footer .action {
     flex: 1;
+    min-width: 0;
   }
   ol {
     max-height: 320px;

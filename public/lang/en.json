@@ -10,6 +10,8 @@
       "ellipse": "Ellipse",
       "polygon": "Polygon",
       "free": "Freeform Area",
+      "fill": "Fill",
+      "text": "Text",
       "door": "Doors and windows",
       "stamp": "Stamp"
     },
@@ -23,6 +25,8 @@
       "ellipse": "Alt makes a circle. Shift ignores the grid.",
       "polygon": "Click each corner. Double-click or Enter closes the shape, and Ctrl+Z takes back a corner.",
       "free": "Trace the outline in one go. It closes by itself.",
+      "fill": "Click inside an outline, on a floor or on the open map. It goes under the lines, and stops at small gaps and doorways.",
+      "text": "Click the map and type. Enter finishes, Shift+Enter starts a new line. Click a text to change it.",
       "door": "Point at a wall and click, or drag along it for another width. Works on any wall in the scene. Shift ignores the grid.",
       "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid. Escape puts it away."
     },
@@ -51,6 +55,12 @@
       "turnStamp": "Turn",
       "put": "Put into a wall, one square wide",
       "wide": "Choose the width",
+      "fill": "Fill an area",
+      "write": "Write",
+      "change": "Change a text",
+      "keep": "Finish",
+      "newline": "New line",
+      "throw": "Cancel",
       "shortcut": "Shortcut"
     },
     "Keys": {
@@ -70,7 +80,11 @@
       "right": "Right-Click",
       "click": "Click",
       "double": "Double Click or ENTER",
-      "ctrlZ": "{mod} + Z"
+      "ctrlZ": "{mod} + Z",
+      "clickText": "Click it",
+      "enter": "ENTER",
+      "shiftEnter": "SHIFT + ENTER",
+      "escape": "ESC"
     },
     "Brush": {
       "Label": "Brush",
@@ -95,8 +109,18 @@
       "Selected": "{count} selected",
       "Area": "Area selected",
       "stamp": "Save as a stamp, to use again on any scene",
+      "stencil": "Paint only inside this selection (Q)",
       "duplicate": "Duplicate",
       "remove": "Delete"
+    },
+    "Stencil": {
+      "On": "Painting only inside the selection",
+      "Off": "Stop",
+      "offHint": "Paint everywhere again (Q or Escape)"
+    },
+    "Text": {
+      "font": "Font",
+      "outlineHint": "A dark or light line around the letters, so they can be read on any map"
     },
     "Stamp": {
       "Name": "Stamp {n}",
@@ -104,6 +128,11 @@
       "None": "No stamps yet. Select something with Select and move, then press the stamp button there.",
       "rename": "Name of the stamp",
       "remove": "Delete this stamp",
+      "exportOne": "Save this stamp as a file",
+      "export": "Export all",
+      "exportHint": "Save all stamps as a file, for another world or another GM",
+      "import": "Import",
+      "importHint": "Add the stamps from a file",
       "size": "Size"
     },
     "Shape": { "fill": "Fill", "line": "Outline" },
@@ -163,6 +192,7 @@
     "Layer": {
       "Heading": "Layers",
       "Name": "Layer {n}",
+      "Copy": "{name} copy",
       "visible": "Show or hide",
       "gm": "Visible to everyone or only to the GM",
       "locked": "Lock or unlock",
@@ -196,6 +226,8 @@
       "undo": "Undo",
       "redo": "Redo",
       "add": "Add a layer",
+      "duplicate": "Duplicate the layer",
+      "merge": "Merge with the paint layer right below",
       "flatten": "Flatten: turn all strokes on this layer into one picture",
       "toTile": "Convert to a tile",
       "wallsLines": "Build walls along the lines",
@@ -212,6 +244,7 @@
       "duplicate": "Duplicate the selection",
       "whole": "Select paint or whole strokes",
       "walls": "Walls on or off",
+      "stencil": "Paint only inside the selection",
       "sample": "Eyedropper",
       "pasteInPlace": "Paste in the same place",
       "nudgeLeft": "Move the selection left",
@@ -236,15 +269,17 @@
       "WallsThere": "There are walls here already.",
       "Flat": "This layer is already flat.",
       "LargeStamp": "That is too much for one stamp. Flatten the layer first, or select less.",
+      "MergeGM": "One of these layers is only for the GM. Make both the same before merging, or players would see what they shouldn't.",
       "Changed": "Someone changed the layer in the meantime, so it was left as it is."
     },
     "Error": {
       "Walls": "The walls or tiles could not be changed. Details are in the console (F12).",
       "Stamp": "The stamp could not be saved. Only users who may change the world's settings can do that.",
+      "StampFile": "“{name}” is not a file with stamps.",
       "Save": "Your last changes could not be saved, so the scene was set back to its last saved state. Details are in the console (F12).",
       "Upload": "The layer could not be uploaded, so it was left as it is."
     },
-    "Done": { "Stamp": "Saved as “{name}”. You find it in the Stamp tool (T).", "Flat": "“{name}” is now a single picture. Undo brings the strokes back.", "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
+    "Done": { "Imported": "Added {count} stamps.", "NoNewStamps": "You already have all the stamps in this file.", "Stamp": "Saved as “{name}”. You find it in the Stamp tool (T).", "Flat": "“{name}” is now a single picture. Undo brings the strokes back.", "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
     "Confirm": {
       "Stamp": "Delete “{name}”? This can't be undone. What was already placed with it stays.",
       "WallsTitle": "Build walls",

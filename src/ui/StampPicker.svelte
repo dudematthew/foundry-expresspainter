@@ -4,6 +4,15 @@
   import Slider from "./Slider.svelte";
   import { options, view } from "./state.svelte";
 
+  let file: HTMLInputElement | undefined = $state();
+
+  async function load(input: HTMLInputElement): Promise<void> {
+    const [chosen] = input.files ?? [];
+    if (chosen) await stamps.import(chosen);
+    // Or choosing the same file again would do nothing.
+    input.value = "";
+  }
+
   const chosen = $derived(view.stamps.find((s) => s.id === options.stamp));
 </script>
 
@@ -20,6 +29,9 @@
       <input type="text" value={chosen.name} aria-label={t("Stamp.rename")}
         onchange={(e) => void stamps.rename(chosen.id, e.currentTarget.value)}
         onkeydown={(e) => { e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); }} />
+      <button type="button" aria-label={t("Stamp.exportOne")} data-tooltip={t("Stamp.exportOne")} onclick={() => void stamps.export(chosen.id)}>
+        <i class="fa-solid fa-file-export" inert></i>
+      </button>
       <button type="button" aria-label={t("Stamp.remove")} data-tooltip={t("Stamp.remove")} onclick={() => void stamps.remove(chosen.id)}>
         <i class="fa-solid fa-trash" inert></i>
       </button>
@@ -29,6 +41,11 @@
 {:else}
   <p>{t("Stamp.None")}</p>
 {/if}
+<div class="files">
+  <button type="button" data-tooltip={t("Stamp.importHint")} onclick={() => file?.click()}><i class="fa-solid fa-file-import" inert></i>{t("Stamp.import")}</button>
+  <button type="button" data-tooltip={t("Stamp.exportHint")} disabled={!view.stamps.length} onclick={() => void stamps.export()}><i class="fa-solid fa-file-export" inert></i>{t("Stamp.export")}</button>
+  <input type="file" accept=".json,application/json" hidden bind:this={file} onchange={(e) => void load(e.currentTarget)} />
+</div>
 
 <style>
   .stamps {
@@ -67,6 +84,16 @@
   .stamps .on {
     outline: 2px solid var(--color-warm-1);
     outline-offset: 1px;
+  }
+  .files {
+    display: flex;
+    gap: 4px;
+  }
+  .files button {
+    flex: 1;
+    min-height: 0;
+    height: 28px;
+    font-size: var(--font-size-12);
   }
   .chosen {
     display: flex;

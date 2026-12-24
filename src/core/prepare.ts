@@ -112,6 +112,9 @@ function prepareStroke(op: StrokeOp, points: Point[], finished: boolean): Drawn 
   return { ...base, render: "fill", lineWidth: 0, path };
 }
 
+/** Some letters lean out of the space that text is said to take. */
+const overhang = (points: Point[]): number => boundsOf(points).h * 0.1;
+
 function prepareShape(op: ShapeOp, points: Point[]): Drawn {
   const blur = 30 * op.soft;
   const closed = op.shape !== "line";
@@ -147,7 +150,7 @@ function prepareShape(op: ShapeOp, points: Point[]): Drawn {
       };
   }
   // Mitred corners can poke out a little further than half the line width.
-  const reach = (op.line ? op.width * 0.75 : 0) + blur * 3 + 1;
+  const reach = (op.line ? op.width * (op.text ? 1.5 : 0.75) : 0) + blur * 3 + 1 + (op.text ? overhang(points) : 0);
   const path = once(() => {
     const made = new Path2D();
     trace(made);
@@ -180,8 +183,11 @@ export function sameOp(a: Op, b: Op): boolean {
 
 export const isErase = (op: Op): boolean => !!op.erase;
 
+/** Everything that has to be loaded before something can be drawn. For text that includes the font, as `font:<name>`. */
 export const paintsOf = (op: Op): Paint[] =>
-  op.erase ? [] : op.k === "stroke" ? [op.paint] : [op.fill, op.line].filter((p) => !!p) as Paint[];
+  op.erase ? [] : op.k === "stroke" ? [op.paint] : [op.fill, op.line, op.text && `font:${op.font}`].filter((p) => !!p) as Paint[];
+
+export const isText = (op: Op): op is ShapeOp & { text: string } => op.k === "shape" && !!op.text;
 
 /** A smooth curve through the midpoints of a point list. */
 function traceOpen(path: PathSink, pts: Point[]): void {
