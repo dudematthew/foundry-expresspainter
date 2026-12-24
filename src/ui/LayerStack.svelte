@@ -65,6 +65,8 @@
     if (step) painter.nudgeLayer(id, step);
     else if (event.key === "Enter" || event.key === " ") painter.select(id);
     else if (event.key === "F2") renaming = id;
+    // Unless something on the map is selected, which is what Delete is about then.
+    else if (event.key === "Delete" && !view.area && !view.picked) painter.deleteLayer(id);
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -304,8 +306,10 @@
     white-space: nowrap;
     border-radius: 3px;
   }
-  .name:focus-visible {
-    outline: 1px solid var(--color-warm-1);
+  /* Also after a click, to show that Delete is about the layer now. */
+  .name:focus {
+    outline: 1px dashed currentColor;
+    outline-offset: -2px;
   }
   li input {
     width: 100%;

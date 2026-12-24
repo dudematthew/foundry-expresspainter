@@ -62,7 +62,7 @@ Pasting also works in another scene. With a different grid there, things are sca
 
 Marks made with the eraser go along with the thing they are on.
 
-**Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene of this world: pick it and click wherever you want one.
+**Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene of this world: pick it and click wherever you want one. Escape puts it away.
 
 **Flattening.** When a layer is done, *Flatten* turns all its strokes into one picture. That keeps the scene small, and you can still paint on it and cut it up. Only the single strokes are gone, until you undo it.
 
@@ -79,6 +79,8 @@ Marks made with the eraser go along with the thing they are on.
 They are ordinary Foundry walls, and nothing links them to the paint. So this works just as well on walls you drew by hand, and in the Walls controls you can change anything about them. The brush never builds walls, or every bit of grass would block the view. Walls don't belong to a layer either: if walls are left behind when you move paint or delete a layer, the panel tells you and offers to deal with them. Players never see the lines.
 
 **Doors and windows.** Press G and click a wall. The opening is one square wide, or as wide as you drag. Clicking a door or window again changes it to what is chosen in the panel, and *Wall* closes it. For locks, sounds and the like, double-click the door in the Walls controls.
+
+**Undo.** As everywhere in Foundry, Ctrl+Z belongs to the tool you are in. While painting it undoes what you painted, along with the walls that went with it. What you did in the Walls controls is undone there.
 
 **A room with walls in one drag.** Switch on *Walls*, pick the rectangle and drag.
 

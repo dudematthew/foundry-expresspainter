@@ -29,7 +29,7 @@ export class Stamper implements Stamping {
     const { x, y } = this.#place(at, angle, free, ghost.box);
     const [a, b, c, d] = rotation(ORIGIN, angle);
     ghost.view.transform([a, b, c, d, x, y]);
-    if (options.walls && ghost.walls.length) this.host.walls.preview({ before: [], after: ghost.walls.map((wall) => moveWall(wall, [a, b, c, d, x, y])) });
+    if (options.walls && ghost.walls.length) this.host.walls.carry({ before: [], after: [] }, ghost.walls, [a, b, c, d, x, y]);
   }
 
   hide(): void {

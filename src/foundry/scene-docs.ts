@@ -69,7 +69,8 @@ export class SceneDocs {
       for (const doc of after) {
         const now = walls.get(doc._id);
         const was = old.get(doc._id);
-        walls.set(doc._id, now && was ? { ...now, ...differences(was, doc) } : doc);
+        if (now && was) walls.set(doc._id, { ...now, ...differences(was, doc) });
+        else if (!was) walls.set(doc._id, doc);
       }
     }
     return (this.#walls = new Map([...walls].map(([id, doc]) => [id, shifted(doc, -1) as Wall])));
@@ -115,7 +116,8 @@ export class SceneDocs {
   async #carryOut({ type, before, after }: DocChange): Promise<void> {
     const there = this.scene.getEmbeddedCollection(type) as unknown as Map<string, unknown>;
     const [old, next] = [byId(before), byId(after)];
-    const made = after.filter(({ _id }) => !there.has(_id));
+    // Something that should be there but isn't was deleted by someone else. Moving it back is no reason to revive it.
+    const made = after.filter(({ _id }) => !there.has(_id) && !old.has(_id));
     const changed = after.flatMap((doc) => {
       const was = old.get(doc._id);
       return (there.has(doc._id) && was && differences(was, doc)) || [];
@@ -128,10 +130,7 @@ export class SceneDocs {
     // First what is new, so that a wall in two pieces never has a hole for the players to look through.
     if (made.length) await this.scene.createEmbeddedDocuments(type, made as never, { keepId: true, ...(type === "Wall" && { isUndo: true }) } as never);
     if (changed.length) await this.scene.updateEmbeddedDocuments(type, changed as never, ours);
-    if (gone.length) {
-      forget(this.scene, type, new Set(gone));
-      await this.scene.deleteEmbeddedDocuments(type, gone, ours);
-    }
+    if (gone.length) await this.scene.deleteEmbeddedDocuments(type, gone, ours);
   }
 }
 
@@ -142,14 +141,41 @@ function shifted(doc: Doc, direction: 1 | -1): Doc {
   return { ...doc, c: [x1! + x, y1! + y, x2! + x, y2! + y].map(Math.round) };
 }
 
-/** Take things out of the undo history of Foundry's own layer for them, or it would stumble over what is gone. */
-function forget(scene: Scene.Implementation, type: DocChange["type"], ids: ReadonlySet<string>): void {
-  if (scene !== canvas.scene) return;
-  const layer = (type === "Tile" ? canvas.tiles : canvas.walls) as unknown as
-    { history: Array<{ data: Array<{ _id: string }> }> } | undefined;
-  if (!layer?.history) return;
-  for (const event of layer.history) event.data = event.data.filter(({ _id }) => !ids.has(_id));
-  layer.history = layer.history.filter((event) => event.data.length);
+/** One step in the undo history of Foundry's own Walls or Tiles layer. */
+interface NativeStep {
+  data: Array<{ _id: string }>;
+}
+
+const layerOf = (type: DocChange["type"]) =>
+  (type === "Tile" ? canvas.tiles : canvas.walls) as unknown as { history: NativeStep[] } | undefined;
+
+/**
+ * Every tool in Foundry has an undo history of its own, and it stays that way. But a step in the Walls controls
+ * remembers where a wall was. Once painting has moved that wall, undoing the step would tear it off its room.
+ * So such steps are taken out for as long as our change stands. Returns what puts them back.
+ */
+export function setAside(changes: readonly DocChange[]): () => void {
+  const kept = changes.flatMap(({ type, before }) => {
+    const layer = layerOf(type);
+    if (!layer?.history?.length || !before.length) return [];
+    const ids = new Set(before.map(({ _id }) => _id));
+    const steps = [...layer.history];
+    const data = steps.map((step) => step.data);
+    for (const step of steps) step.data = step.data.filter(({ _id }) => !ids.has(_id));
+    layer.history = steps.filter((step) => step.data.length);
+    return data.some((d, i) => d.length !== steps[i]!.data.length) ? [{ layer, steps, data }] : [];
+  });
+  return () => {
+    for (const { layer, steps, data } of kept) {
+      // What was done in the Walls controls since then goes on top.
+      const now = layer.history;
+      const since = now.filter((step) => !steps.includes(step));
+      // One that is missing although it had nothing to do with this was undone in the meantime.
+      const back = steps.filter((step, i) => now.includes(step) || step.data.length < data[i]!.length);
+      steps.forEach((step, i) => (step.data = data[i]!));
+      layer.history = [...back, ...since];
+    }
+  };
 }
 
 /** For the console, when something could not be saved. */

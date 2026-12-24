@@ -360,7 +360,8 @@ export class Arranger implements Items {
     const carried = this.#carried;
     if (!carried) return;
     Object.assign(carried, { change, matrix });
-    this.host.walls.preview(planOf(carried.walls, carried.copy, matrix));
+    const { walls, copy } = carried;
+    if (walls) this.host.walls.carry(copy ? { before: [], after: [] } : { before: walls.before, after: walls.left }, walls.taken, matrix);
     if (redraw && carried.float && carried.items.length <= REDRAW_LIMIT) {
       this.#frame ||= requestAnimationFrame(() => this.#drawFloat());
     } else (carried.float?.view ?? this.host.viewOf(carried.layer))?.transform(matrix);

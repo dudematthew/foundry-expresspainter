@@ -12,7 +12,7 @@
     {#each view.stamps as { id, name, thumb, walls } (id)}
       <button type="button" role="radio" aria-checked={options.stamp === id} aria-label={name} data-tooltip={name}
         class={{ on: options.stamp === id }} style:background-image={thumb ? `url("${thumb}")` : null}
-        onclick={() => (options.stamp = id)}>{thumb ? "" : name}{#if walls}<i class="fa-solid fa-block-brick" inert></i>{/if}</button>
+        onclick={() => (options.stamp = options.stamp === id ? null : id)}>{thumb ? "" : name}{#if walls}<i class="fa-solid fa-block-brick" inert></i>{/if}</button>
     {/each}
   </div>
   {#if chosen}

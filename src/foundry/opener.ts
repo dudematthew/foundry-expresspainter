@@ -1,4 +1,4 @@
-import { chainOf, distanceOn, openWall, pointOn, wallAt, type Chain } from "../core/wallcut";
+import { chainOf, distanceOn, openWall, pointOn, wallAt, type Chain, type Wall } from "../core/wallcut";
 import { encodePoints } from "../core/codec";
 import { DELETE, setOp, type Patch } from "../core/patch";
 import { inPolygon } from "../core/rect";
@@ -92,13 +92,20 @@ export class Opener implements Openings {
       // Only a wall along the grid has a place that is on both.
       return Math.hypot(foot.x - near.x, foot.y - near.y) < 2 ? there : distance;
     };
-    if (start) {
-      const [from, to] = [snapped(start), snapped(at)].sort((x, y) => x - y) as [number, number];
-      if (to - from >= size / 8) return { chain, from, to };
+    const square = this.#squareAt(chain, wall, start ?? at, free);
+    if (!start) return square;
+    if (free) {
+      const [from, to] = [distanceOn(chain, start), distanceOn(chain, at)].sort((x, y) => x - y) as [number, number];
+      return to - from >= size / 8 ? { chain, from, to } : square;
     }
+    // From the square that was picked, all of it, to wherever the pointer is now.
+    const end = snapped(at);
+    return { chain, from: Math.min(square.from, end), to: Math.max(square.to, end) };
+  }
 
-    // A click: change a whole door or window, or else take one square.
-    const point = start ?? at;
+  /** What a click would take: a whole door or window, or else one square. */
+  #squareAt(chain: Chain, wall: Wall, point: Point, free: boolean): Spot {
+    const size = canvas.dimensions!.size;
     const link = chain.links.find((l) => l.wall === wall)!;
     if (isOpening(wall)) return { chain, from: link.from, to: link.to };
     const here = distanceOn(chain, point);

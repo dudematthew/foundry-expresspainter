@@ -33,6 +33,7 @@ Checked against the client source of 13.351, which every install has in `resourc
 
 ## Walls and tiles
 - `isUndo: true` in the options of a create, update or delete keeps it out of the layer's own undo history (`Scene#_preCreateDescendantDocuments` and friends). Without it, Ctrl+Z on the Walls layer would undo half of a change.
+- Each layer keeps its own `history`, whose steps hold the old data of a wall. Once we have moved that wall, such a step would put it back in the wrong place, so `setAside` in `scene-docs.ts` takes it out until our change is undone.
 - `keepId: true` lets you choose the ids, so that undo can bring back the very same wall.
 - Wall coordinates are whole pixels, counted from the corner of the canvas, not of the scene. A wall without length is refused.
 - The properties of Foundry's own wall kinds are in `WallsLayer##getWallDataFromActiveTool`, their colors in `Wall#_getWallColor`.

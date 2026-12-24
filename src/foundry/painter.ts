@@ -348,6 +348,12 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       this.startSampling();
       return true;
     }
+    if (!this.busy && view.tool === "stamp" && options.stamp) {
+      // Put the stamp away, as it would otherwise hang from the pointer until another tool is chosen.
+      options.stamp = null;
+      this.stamp.hide();
+      return true;
+    }
     if (!this.busy && !this.#tool?.selected) return false;
     this.cancel();
     return true;

@@ -7,6 +7,8 @@
 - New tool *Doors and windows* (G): click a wall for an opening one square wide, or drag for another width. Works on any wall in the scene, and draws the door or window where the wall runs over your paint
 - Stamps keep their walls and doors, so a whole house can be a stamp
 - If walls stay behind when you move or delete paint, the panel says so and offers to take them along
+- Escape puts a stamp away, and so does clicking it again in the panel
+- Click a layer and press Delete to remove it. Only until you touch the map again, so Delete never takes a layer by surprise
 - Building walls twice in the same place no longer makes doubles, and rooms side by side share the wall between them
 
 ## 0.3.0

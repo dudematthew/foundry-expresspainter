@@ -24,7 +24,7 @@
       "polygon": "Click each corner. Double-click or Enter closes the shape, and Ctrl+Z takes back a corner.",
       "free": "Trace the outline in one go. It closes by itself.",
       "door": "Point at a wall and click, or drag along it for another width. Works on any wall in the scene. Shift ignores the grid.",
-      "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid."
+      "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid. Escape puts it away."
     },
     "Help": {
       "select": "Select",
@@ -139,8 +139,8 @@
     "Wall": {
       "Heading": "Walls",
       "hint": "See the scene's walls and work on them too: shapes get walls, the eraser cuts them, and what you select takes its walls along. Players never see these lines (Shift+W)",
-      "type": "Kind of wall",
-      "typeHint": "The kind of wall that shapes get. These are Foundry's own kinds",
+      "new": "New walls",
+      "typeHint": "The kind of wall that shapes get, and the wall buttons below the layers. These are Foundry's own kinds",
       "normal": "Basic",
       "terrain": "Terrain",
       "invisible": "Invisible",
@@ -150,7 +150,7 @@
       "Offer": { "move": "Take along", "remove": "Remove too" }
     },
     "Opening": {
-      "Label": "What to put into the wall",
+      "Label": "Put into the wall",
       "door": "Door",
       "doorHint": "A door that players can open",
       "secret": "Secret",
@@ -168,7 +168,7 @@
       "locked": "Lock or unlock",
       "opacity": "Layer",
       "rename": "Layer name",
-      "nameHint": "Drag to reorder, double-click to change the name or color",
+      "nameHint": "Drag to reorder, double-click to change the name or color, Delete to remove it",
       "edit": "Name and color",
       "color": "Color",
       "heavy": "This layer has a lot of strokes, which makes the scene slower to load.",

@@ -1,13 +1,15 @@
 import { applyPatches, PatchQueue, type Patch } from "../core/patch";
 import type { PaintDoc } from "../core/types";
 import { MODULE_ID, t } from "./constants";
-import { logFailure, reversed, SceneDocs, together, type DocChange } from "./scene-docs";
+import { logFailure, reversed, SceneDocs, setAside, together, type DocChange } from "./scene-docs";
 
 interface HistoryEntry {
   undo: Patch[];
   redo: Patch[];
   /** Walls and tiles that changed along with the paint. */
   docs: DocChange[];
+  /** Puts back what had to leave the undo history of Foundry's own layers because of this. */
+  restore?: () => void;
   merge?: string | undefined;
   time: number;
 }
@@ -78,14 +80,15 @@ export class PaintStore {
     const last = this.#undo.at(-1);
     const now = performance.now();
     if (merge && last?.merge === merge && now - last.time < MERGE_WITHIN && !this.#redo.length) {
-      Object.assign(last, { redo: patches, docs: together(last.docs, docs), time: now });
-      this.docs.change(docs);
+      Object.assign(last, { redo: patches, time: now });
+      this.#add(last, docs);
       return this.onChange();
     }
-    this.#undo.push({ undo, redo: patches, docs, merge, time: now });
+    const entry: HistoryEntry = { undo, redo: patches, docs: [], merge, time: now };
+    this.#undo.push(entry);
     if (this.#undo.length > HISTORY_LIMIT) this.#undo.shift();
     this.#redo = [];
-    this.docs.change(docs);
+    this.#add(entry, docs);
     this.onChange();
   }
 
@@ -98,8 +101,18 @@ export class PaintStore {
   amend(docs: DocChange[]): void {
     const last = this.#undo.at(-1);
     if (!last) return this.commit([], docs);
-    last.docs = together(last.docs, docs);
     delete last.merge;
+    this.#add(last, docs);
+  }
+
+  #add(entry: HistoryEntry, docs: DocChange[]): void {
+    if (!docs.length) return;
+    const [before, now] = [entry.restore, setAside(docs)];
+    entry.restore = () => {
+      now();
+      before?.();
+    };
+    entry.docs = together(entry.docs, docs);
     this.docs.change(docs);
   }
 
@@ -112,7 +125,10 @@ export class PaintStore {
   undo(): boolean {
     const entry = this.#undo.pop();
     if (!entry) return false;
-    this.docs.change(entry.docs.map(reversed));
+    const docs = entry.docs.map(reversed);
+    setAside(docs);
+    entry.restore?.();
+    this.docs.change(docs);
     this.#takeBack(entry);
     return true;
   }
@@ -122,6 +138,7 @@ export class PaintStore {
     if (!entry) return false;
     entry.undo = this.#apply(entry.redo);
     this.#undo.push(entry);
+    entry.restore = setAside(entry.docs);
     this.docs.change(entry.docs);
     this.onChange();
     return true;

@@ -1,4 +1,5 @@
-import type { Wall } from "../core/wallcut";
+import type { Matrix } from "../core/placement";
+import { moveWall, type Wall } from "../core/wallcut";
 import type { Segment } from "../core/walls";
 import { colorOf } from "./wall-types";
 
@@ -10,14 +11,17 @@ export interface WallPlan {
 
 /** Shows the scene's walls as thin lines while painting, for the GM only. */
 export class WallView {
-  /** The walls that stay as they are, and on top of them those that are being changed. */
+  /** The walls that stay as they are, then those that a change would leave, and those that hang from the pointer. */
   #still: PIXI.Graphics | null = null;
-  #moving: PIXI.Graphics | null = null;
-  #frame = 0;
+  #rest: PIXI.Graphics | null = null;
+  #carried: PIXI.Graphics | null = null;
+  #waiting = false;
   #plan: WallPlan | null = null;
+  #load: { walls: readonly Wall[]; matrix: Matrix } | null = null;
   #marked: Segment | null = null;
-  /** What `still` shows, so that it isn't drawn again for nothing. */
+  /** What `still` and `carried` show, so that they aren't drawn again for nothing. */
   #drawn = "";
+  #drawnLoad: readonly Wall[] | null = null;
   #version = 0;
 
   constructor(
@@ -27,22 +31,33 @@ export class WallView {
   ) {}
 
   open(overlay: PIXI.Container, origin: PIXI.IPointData): void {
-    this.#still = overlay.addChild(new PIXI.Graphics());
-    this.#moving = overlay.addChild(new PIXI.Graphics());
-    for (const lines of [this.#still, this.#moving]) lines.position.set(origin.x, origin.y);
+    const group = overlay.addChild(new PIXI.Container());
+    group.position.set(origin.x, origin.y);
+    this.#still = group.addChild(new PIXI.Graphics());
+    this.#rest = group.addChild(new PIXI.Graphics());
+    this.#carried = group.addChild(new PIXI.Graphics());
     this.redraw();
   }
 
   close(): void {
-    cancelAnimationFrame(this.#frame);
-    this.#frame = 0;
-    this.#still = this.#moving = this.#plan = this.#marked = null;
+    this.#still = this.#rest = this.#carried = this.#plan = this.#load = this.#marked = this.#drawnLoad = null;
   }
 
   /** Show the walls as they would be after a change that isn't made yet. */
   preview(plan: WallPlan | null): void {
-    if (!plan && !this.#plan) return;
+    if (!plan && !this.#plan && !this.#load) return;
     this.#plan = plan;
+    this.#load = null;
+    this.#soon();
+  }
+
+  /**
+   * Show walls that are being moved, along with what that leaves behind.
+   * They are drawn once and then only moved, just like the paint, so the two stay together.
+   */
+  carry(plan: WallPlan, walls: readonly Wall[], matrix: Matrix): void {
+    this.#plan = plan;
+    this.#load = { walls, matrix };
     this.#soon();
   }
 
@@ -56,17 +71,23 @@ export class WallView {
   /** The walls themselves may have changed, or how they should look. */
   redraw(): void {
     this.#version++;
+    this.#drawnLoad = null;
     this.#soon();
   }
 
+  /** Once all of the current event is dealt with, but still before the next picture. Any later would look like lag. */
   #soon(): void {
-    if (this.#still) this.#frame ||= requestAnimationFrame(() => this.#draw());
+    if (this.#waiting || !this.#still) return;
+    this.#waiting = true;
+    queueMicrotask(() => {
+      this.#waiting = false;
+      this.#draw();
+    });
   }
 
   #draw(): void {
-    this.#frame = 0;
-    const [still, moving] = [this.#still, this.#moving];
-    if (!still || !moving || still.destroyed || moving.destroyed) return;
+    const [still, rest, carried] = [this.#still, this.#rest, this.#carried];
+    if (!still || !rest || !carried || still.destroyed) return;
     const pixel = 1 / this.zoom();
     const absent = new Set(this.#plan?.before.map(({ _id }) => _id));
     const state = [this.#version, pixel, ...absent].join();
@@ -75,13 +96,32 @@ export class WallView {
       still.clear();
       drawWalls(still, [...this.source()].filter(({ _id }) => !absent.has(_id)), pixel);
     }
-    moving.clear();
-    drawWalls(moving, this.#plan?.after ?? [], pixel);
+    rest.clear();
+    drawWalls(rest, this.#plan?.after ?? [], pixel);
     if (this.#marked) {
       const [x1, y1, x2, y2] = this.#marked;
-      moving.lineStyle(8 * pixel, 0x000000, 0.6).moveTo(x1, y1).lineTo(x2, y2);
-      moving.lineStyle(5 * pixel, 0xffa726, 1).moveTo(x1, y1).lineTo(x2, y2);
+      rest.lineStyle(8 * pixel, 0x000000, 0.6).moveTo(x1, y1).lineTo(x2, y2);
+      rest.lineStyle(5 * pixel, 0xffa726, 1).moveTo(x1, y1).lineTo(x2, y2);
     }
+    this.#drawLoad(carried, pixel);
+  }
+
+  #drawLoad(carried: PIXI.Graphics, pixel: number): void {
+    const load = this.#load;
+    if (!load) {
+      carried.clear();
+      this.#drawnLoad = null;
+      return;
+    }
+    const [a, b, c, d, x, y] = load.matrix;
+    // Resizing would stretch the lines themselves, so then the walls are drawn anew.
+    const rigid = Math.abs(a * a + b * b - 1) < 1e-6 && Math.abs(c * c + d * d - 1) < 1e-6;
+    if (!rigid || this.#drawnLoad !== load.walls) {
+      carried.clear();
+      drawWalls(carried, rigid ? load.walls : load.walls.map((wall) => moveWall(wall, load.matrix)), pixel);
+      this.#drawnLoad = rigid ? load.walls : null;
+    }
+    carried.transform.setFromMatrix(rigid ? new PIXI.Matrix(a, b, c, d, x, y) : new PIXI.Matrix());
   }
 }
 

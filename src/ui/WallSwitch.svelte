@@ -5,6 +5,9 @@
   import { options, view } from "./state.svelte";
 
   let { painter }: { painter: Painter } = $props();
+
+  /** Shapes build walls, and what the brush paints gets them from the buttons below the layers. Nothing else does. */
+  const builds = $derived(!["eraser", "move", "door", "stamp"].includes(view.tool));
 </script>
 
 <section>
@@ -13,8 +16,9 @@
       <input type="checkbox" bind:checked={() => options.walls, (on) => painter.setWalls(on)} />
       <i class="fa-solid fa-block-brick" inert></i>{t("Wall.Heading")}
     </label>
-    {#if options.walls}
-      <select bind:value={options.wallType} aria-label={t("Wall.type")} data-tooltip={t("Wall.typeHint")}>
+    {#if options.walls && builds}
+      <label class="kind" for="express-painter-wall-type">{t("Wall.new")}</label>
+      <select id="express-painter-wall-type" bind:value={options.wallType} data-tooltip={t("Wall.typeHint")}>
         {#each WALL_TYPES as type (type)}
           <option value={type}>{t(`Wall.${type}`)}</option>
         {/each}
@@ -50,8 +54,13 @@
     gap: 5px;
     font-weight: bold;
   }
+  .kind {
+    margin-left: auto;
+    font-weight: normal;
+    color: var(--color-text-subtle);
+  }
   select {
-    width: 140px;
+    width: 105px;
     height: 28px;
   }
   .offer {

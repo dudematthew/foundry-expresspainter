@@ -93,6 +93,7 @@
       <PaintPicker {painter} bind:value={() => look?.[target] ?? "", (paint) => painter.recolor(target, paint)} />
     {/if}
   {:else if view.tool === "door"}
+    <strong>{t("Opening.Label")}</strong>
     <div class="segments" role="radiogroup" aria-label={t("Opening.Label")}>
       {#each OPENINGS as [kind, icon] (kind)}
         <button type="button" role="radio" aria-checked={options.opening === kind} class={{ on: options.opening === kind }}
