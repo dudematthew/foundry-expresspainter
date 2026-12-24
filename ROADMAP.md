@@ -45,11 +45,13 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 
 ## 0.5: Small things
 
-- [ ] Bucket fill
-- [ ] Duplicate and merge layers
-- [ ] Paint only inside a selection, as with a stencil
-- [ ] Text labels
-- [ ] Share stamps between worlds
+- [x] Bucket fill, which understands gaps in outlines and doorways
+- [x] Duplicate and merge layers
+- [x] Paint only inside a selection, as with a stencil
+- [x] Text labels
+- [x] Share stamps between worlds, as a file
+
+**The bucket fills what you see.** It looks at the picture and not at what it was drawn with, across all layers. What it adds is a shape like any other, placed under the lines, so it can be moved, cut and undone like the rest.
 
 ## Next
 
