@@ -53,22 +53,18 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 
 **The bucket fills what you see.** It looks at the picture and not at what it was drawn with, across all layers. What it adds is a shape like any other, placed under the lines, so it can be moved, cut and undone like the rest.
 
-## Next
+## 0.6: Faster scenes
 
-- [ ] Drawing to token: select something you drew and drop an actor from the sidebar on it
+- [x] Drawing to token: select something you drew and drop an actor from the sidebar on it
 - [ ] Scatter brush: trees, rocks and rubble with random size and rotation
 - [ ] Use less memory: keep only the layer being edited in full
 - [ ] Dungeon brush: corridors and rooms that join up, with walls around the outside only
 
 **A drawn monster is still a monster.** The token comes from the actor, with its name, hit points, vision and everything else. Only its picture and size come from the drawing. The actor itself and its other tokens stay as they are.
 
-- `actor.getTokenDocument({texture, width, height, x, y})` does most of it: it starts from the actor's own token settings and takes over what we pass. No game system has to be treated specially.
-- The hook `dropCanvasData` tells us when an actor is dropped on the map. If it lands on a selection, the painter handles it. Anywhere else, Foundry does what it always does.
-- The picture is made as for *Convert to a tile*, cut to the selection. The size is rounded to whole squares (or half a square for tiny ones), with an option to keep it exact, because movement and range count in squares. The drawing keeps its proportions inside that.
-- Token rings and random pictures in the actor's settings have to be switched off for this token, or they would cover the drawing.
-- One undo step has to remove the token and bring the paint back.
-- To decide: what to do about walls in the selection. They would stay behind when the token moves. Modules like Token Attacher move walls along with a token, so for a ship or a wagon it may be enough to work well together with those.
-- To decide: tokens need a picture file, and Foundry can't delete files. Pictures with the same content should share one file.
+- The token is whole squares large, or half a square if it is tiny, because movement and range count in squares. The picture on it keeps the exact size and shape it was drawn in.
+- Walls follow the same rule as when deleting paint: while *Walls* is on, those inside the selection go too, otherwise they stay. They don't travel with the token. For a ship or a wagon, modules like Token Attacher do that.
+- The picture is a file, and Foundry can't delete files. The same drawing used twice is one file.
 
 ## 0.7: Drawing tablets
 
@@ -98,7 +94,7 @@ Express Painter is made for our own game first, and that runs on version 13. Ver
 ## Known limits
 
 - **Browsers:** tested in Chrome only. Firefox, Safari and touch screens are unknown, and soft edges may be missing in older versions of Safari.
-- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing. Keeping only the layer being edited in full could halve this, see *Next*.
+- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing. Keeping only the layer being edited in full could halve this, see *0.6*.
 - **Scene size:** strokes are saved in the scene, about half a megabyte per 2,000, and Foundry loads every scene when the world starts. *Flatten* solves this for finished layers.
 - **Secrecy:** GM-only layers aren't drawn for players, but their data reaches the players' browsers. Fixing that means storing them somewhere else.
 - **Undo** is forgotten when the page is reloaded.
