@@ -2,7 +2,7 @@ import { contours } from "d3-contour";
 import simplify from "simplify-js";
 import { isCut } from "./arrange";
 import { isPicture } from "./materials";
-import { isErase, isText, type PreparedOp } from "./prepare";
+import { isErase, isScatter, isText, type PreparedOp } from "./prepare";
 import type { Point, Rect } from "./types";
 
 export type Segment = [x1: number, y1: number, x2: number, y2: number];
@@ -47,7 +47,7 @@ export function wallsAlongLines(ops: readonly PreparedOp[], mask: PaintProbe, to
   const step = 1 / mask.scale;
   for (const item of ops) {
     const { op, spine, closed } = item;
-    if (isErase(op) || isText(op) || spine.length < 2 || (op.k === "shape" && isPicture(op.fill))) continue;
+    if (isErase(op) || isText(op) || isScatter(op) || spine.length < 2 || (op.k === "shape" && isPicture(op.fill))) continue;
     const line = simplify(closed ? [...spine, spine[0]!] : spine, tolerance, true);
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1]!;

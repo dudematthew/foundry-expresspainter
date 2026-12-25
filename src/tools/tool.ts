@@ -12,6 +12,8 @@ export interface Easel {
   readonly options: Readonly<ToolOptions>;
   /** Screen pixels per scene pixel. */
   readonly zoom: number;
+  /** The map without the empty space around it. */
+  readonly map: Rect;
   /** Get ready to paint on the selected layer. False if that isn't possible. */
   begin(erasing: boolean): boolean;
   /** Show work in progress. `dirty` is the part that changed, if the tool knows. */

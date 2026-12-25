@@ -13,7 +13,7 @@ import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
 import { createStrokeTool, isToolName, TOOLS } from "../tools";
 import type { Easel, OpDraft, Tool } from "../tools/tool";
 import { PainterPanel } from "../ui/panel";
-import { isFreehand, options, sizeKey, stepSize, view, type ToolName } from "../ui/state.svelte";
+import { isFreehand, options, scattering, sizeKey, stepSize, view, type ToolName } from "../ui/state.svelte";
 import { Arranger, type ArrangerHost } from "./arranger";
 import { LAYER_NAME, MODULE_ID, t } from "./constants";
 import { flattenLayer, layerToTile, layerToWalls, mergeLayers, newWalls } from "./convert";
@@ -549,6 +549,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     const shape = view.tool === "rect" || view.tool === "ellipse" || view.tool === "polygon" || view.tool === "free";
     if (view.tool === "text") options.textPaint = paint;
     else if (view.tool === "fill" || (shape && view.well === "fill")) Object.assign(options, { fill: paint, fillOn: true });
+    else if (scattering()) scattering()!.paint = paint;
     else Object.assign(options, { paint, ...(shape && { lineOn: true }) });
   }
 
@@ -582,13 +583,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#drawCursor();
   }
 
-  /** A ring the size of the brush: dark and light, so it shows on any map. */
+  /** A ring the size of the brush, or around where it scatters things: dark and light, so it shows on any map. */
   #drawCursor(): void {
     if (!this.#cursor || this.#cursor.destroyed) return;
     this.#cursor.clear();
     if (!this.#pointerAt || !isFreehand() || view.sampling) return;
     const pixel = 1 / this.zoom;
-    const radius = Math.max(options.sizes[sizeKey()] / 2, 1.5 * pixel);
+    const radius = Math.max(options.sizes[sizeKey()] * (0.5 + (scattering()?.spread ?? 0)), 1.5 * pixel);
     this.#cursor.position.set(this.#pointerAt.x + this.#origin.x, this.#pointerAt.y + this.#origin.y);
     this.#cursor.lineStyle(pixel, 0x000000, 0.7).drawCircle(0, 0, radius + pixel);
     this.#cursor.lineStyle(pixel, 0xffffff, 0.9).drawCircle(0, 0, radius);
@@ -598,6 +599,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   get zoom(): number {
     return canvas.stage!.scale.x;
+  }
+
+  get map(): Rect {
+    const { width: w, height: h } = canvas.dimensions!.sceneRect;
+    return { x: 0, y: 0, w, h };
   }
 
   begin(erasing: boolean): boolean {

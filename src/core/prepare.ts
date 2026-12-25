@@ -1,6 +1,7 @@
 import { getStroke, getStrokePoints } from "perfect-freehand";
 import { decodePoints } from "./codec";
 import { placementOf, rectToLocal, toWorld, type Placement } from "./placement";
+import { LARGEST, outlineAt, scatteredAt } from "./scatter";
 import { boundsOf, inPolygon, intersects, overlap, pad, segmentHits } from "./rect";
 import type { BrushKind, Op, Paint, Point, Rect, ShapeOp, StrokeOp } from "./types";
 
@@ -37,7 +38,7 @@ export interface PreparedOp extends Placement {
 type Drawn = Pick<PreparedOp, "local" | "closed" | "reach" | "blur" | "render" | "lineWidth" | "path">;
 
 /** perfect-freehand settings per brush. `thinning` is how much speed or pressure changes the width. */
-const FEEL: Record<Exclude<BrushKind, "marker">, { thinning: number; taper: number; simulated: number }> = {
+const FEEL: Record<Exclude<BrushKind, "marker" | "scatter">, { thinning: number; taper: number; simulated: number }> = {
   pencil: { thinning: 0.45, taper: 0.6, simulated: 0.5 },
   ink: { thinning: 0.68, taper: 3, simulated: 0.5 },
   chalk: { thinning: 0.2, taper: 0, simulated: 0.5 },
@@ -72,7 +73,7 @@ function framed(item: PreparedOp): PreparedOp {
 
 /** How far something visibly reaches from its line. */
 export const halfWidth = ({ op, blur }: Pick<PreparedOp, "op" | "blur">): number =>
-  (op.k === "stroke" ? op.size / 2 : op.line ? op.width / 2 : 0) + blur;
+  (op.k === "stroke" ? (op.size / 2) * (isScatter(op) ? 1.1 : 1) : op.line ? op.width / 2 : 0) + blur;
 
 const once = <T>(make: () => T): (() => T) => {
   let made: T | undefined;
@@ -80,6 +81,14 @@ const once = <T>(make: () => T): (() => T) => {
 };
 
 function prepareStroke(op: StrokeOp, points: Point[], finished: boolean): Drawn {
+  if (isScatter(op)) {
+    const path = once(() => {
+      const all = new Path2D();
+      points.forEach((point, i) => outlineAt(scatteredAt(point, i, op.seed ?? 0, op.thing, op.size), all));
+      return all;
+    });
+    return { local: points, closed: false, reach: op.size * LARGEST * 0.65 + 1, blur: 0, render: "fill", lineWidth: 0, path };
+  }
   const blur = op.size * 0.22 * op.soft;
   const size = Math.max(op.size - blur * 2, 0.5);
   const reach = op.size * 0.75 + blur * 3 + 1;
@@ -99,7 +108,7 @@ function prepareStroke(op: StrokeOp, points: Point[], finished: boolean): Drawn 
     return { ...base, render: "stroke", lineWidth: size, path };
   }
 
-  const feel = FEEL[op.brush];
+  const feel = FEEL[op.brush as keyof typeof FEEL];
   const path = draw(traceClosed, () =>
     getStroke(input, {
       ...options,
@@ -166,6 +175,7 @@ export function touches(item: PreparedOp, rect: Rect): boolean {
   if (cuts.some((cut) => isFrame(cut) && !touches(cut, rectToLocal(rect, item)))) return false;
   const zone = pad(rect, reach + 1);
   if (spine.length === 1) return true;
+  if (isScatter(op)) return spine.some(({ x, y }) => x >= zone.x && y >= zone.y && x <= zone.x + zone.w && y <= zone.y + zone.h);
   // Either its edge passes through, or the rectangle lies entirely inside.
   if (op.k === "shape" && op.fill && inPolygon({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 }, spine)) return true;
   for (let i = 1; i < spine.length; i++) if (segmentHits(spine[i - 1]!, spine[i]!, zone)) return true;
@@ -180,6 +190,9 @@ export function sameOp(a: Op, b: Op): boolean {
   // Nearly every difference shows in these, and comparing them is cheap.
   return a.t === b.t && (a.dx ?? 0) === (b.dx ?? 0) && a.pts === b.pts && plain(a) === plain(b);
 }
+
+/** Many things with nothing in between, instead of a line. */
+export const isScatter = (op: Op): op is StrokeOp & { brush: "scatter" } => op.k === "stroke" && op.brush === "scatter";
 
 export const isErase = (op: Op): boolean => !!op.erase;
 

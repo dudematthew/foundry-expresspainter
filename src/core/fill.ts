@@ -1,7 +1,7 @@
 import { holeIn } from "./area";
 import { encodePoints } from "./codec";
 import { isPicture, scratchContext, type Palette } from "./materials";
-import { isErase, isText, type PreparedOp } from "./prepare";
+import { isErase, isScatter, isText, type PreparedOp } from "./prepare";
 import { drawOp } from "./rasterize";
 import { intersects } from "./rect";
 import { closeHoles, distances, growUnder, outlineOf, regionAt, touchesEdge } from "./region";
@@ -42,7 +42,9 @@ const MANY = 60;
 const WALL = "#19e619";
 
 export function planFill(place: FillPlace, paint: Paint, opacity: number, box: Palette): Filled | null {
-  const { layers, own, at, area, walls, inside, square } = place;
+  // Trees and stones stand on the ground, and it's the ground that gets the paint.
+  const layers = place.layers.map((items) => items.filter(({ op }) => !isScatter(op)));
+  const { own, at, area, walls, inside, square } = place;
   const scale = Math.min(1, Math.sqrt(MOST / (area.w * area.h)));
   const size = { width: Math.max(1, Math.ceil(area.w * scale)), height: Math.max(1, Math.ceil(area.h * scale)) };
   const { width, height } = size;
@@ -151,7 +153,7 @@ export function planFill(place: FillPlace, paint: Paint, opacity: number, box: P
   const holes = found.holes.sort((a, b) => b.length - a.length).slice(0, 200);
   const op: ShapeOp = {
     k: "shape", shape: "polygon", fill: paint, width: 0, a: opacity, soft: 0,
-    t: timeAt(items, position), pts: encodePoints(found.outline.map(toScene)),
+    t: timeAt(place.layers[own]!, position ? place.layers[own]!.indexOf(items[position - 1]!) + 1 : 0), pts: encodePoints(found.outline.map(toScene)),
     ...(holes.length && { cuts: holes.map((hole) => holeIn(hole.map(toScene), 0)) }),
   };
   return { op };

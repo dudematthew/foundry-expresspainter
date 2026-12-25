@@ -63,6 +63,8 @@ Pasting also works in another scene. With a different grid there, things are sca
 
 **Filling.** Press K and click: the inside of an outline, a floor between two lines, or the open map. The fill goes under the lines around it. Outlines you draw by hand don't have to close, and if the fill would run out through a doorway, it stops there. What counts is what you see, so lines on other layers stop it too, and so do walls while *Walls* is on. Clicking a floor with another texture replaces it.
 
+**Scattering.** *Scatter* is one of the brushes: trees, pines, bushes, grass, rocks or rubble, each with its own size, shape and rotation. Click for a single one, or drag for many. *Spread* is how far from the pointer they land and *Density* how close together. Going over the same spot again fills the gaps and then stops. Any color or texture works, and every kind remembers its own. The bucket paints the ground under them.
+
 **Painting inside an area.** Select something and press Q, or the brush button in the panel. From then on, brushes, the eraser, shapes and the bucket only have an effect inside the dashed line. Q or Escape ends that, and V turns the area into a normal selection again.
 
 **Text.** Press X, click the map and type. Enter finishes, Shift+Enter starts a new line and Escape cancels. Click a text to change it, or delete all of it to remove it. Text is on a layer like everything else, so you can move, turn, resize and erase it.

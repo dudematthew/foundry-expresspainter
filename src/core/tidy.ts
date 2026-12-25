@@ -57,7 +57,7 @@ export function isErased(item: PreparedOp, erasers: readonly PreparedOp[]): bool
   // Then draw it in solid black and look. Its real paint could be a texture that hasn't loaded yet.
   const { x, y, w, h } = item.bounds;
   const scale = Math.min(1, Math.sqrt(MOST / (w * h)));
-  const ink = { style: (paint: string) => (paint.startsWith("font:") ? paint.slice(5) : "#000000") };
+  const ink = { flat: true, style: (paint: string) => (paint.startsWith("font:") ? paint.slice(5) : "#000000") };
   const solid = { ...item, op: { ...item.op, a: 1, erase: false } };
   const ctx = (paper ??= scratchContext(TILE, TILE, { willReadFrequently: true }));
   for (let top = 0; top < h * scale; top += TILE) {

@@ -5,8 +5,9 @@
   import PaintPicker from "./PaintPicker.svelte";
   import Slider from "./Slider.svelte";
   import StampPicker from "./StampPicker.svelte";
+  import ThingPicker from "./ThingPicker.svelte";
   import WallSwitch from "./WallSwitch.svelte";
-  import { isFreehand, options, sizeKey, view } from "./state.svelte";
+  import { isFreehand, options, scattering, sizeKey, view } from "./state.svelte";
 
   let { painter }: { painter: Painter } = $props();
 
@@ -15,6 +16,7 @@
     ["ink", "fa-pen-nib"],
     ["marker", "fa-paint-roller"],
     ["chalk", "fa-scribble"],
+    ["scatter", "fa-trees"],
   ] as const;
 
   const SELECTS = [
@@ -37,6 +39,8 @@
   /** What Foundry offers for its own texts, and whatever is in use already. */
   const { FontConfig } = foundry.applications.settings.menus as unknown as { FontConfig: { getAvailableFonts(): string[] } };
   const fonts = $derived([...new Set([...FontConfig.getAvailableFonts(), options.textFont])].sort());
+
+  const scatter = $derived(scattering());
 
   const hasFill = $derived(view.tool !== "line");
   const editing = $derived(hasFill ? view.well : "line");
@@ -66,7 +70,12 @@
         </button>
       {/each}
     </div>
-    <PaintPicker {painter} bind:value={options.paint} />
+    {#if options.brush === "scatter"}
+      <ThingPicker />
+      <PaintPicker {painter} bind:value={options.scatter[options.thing].paint} />
+    {:else}
+      <PaintPicker {painter} bind:value={options.paint} />
+    {/if}
   {:else if view.tool === "move"}
     <div class="segments" role="radiogroup" aria-label={t("Move.How")}>
       {#each SELECTS as [kind, icon] (kind)}
@@ -165,13 +174,17 @@
     {:else}
       <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" />
     {/if}
+    {#if scatter}
+      <Slider label={t("Option.spread")} bind:value={scatter.spread} min={0} max={8} curve percent />
+      <Slider label={t("Option.density")} bind:value={scatter.density} min={0} max={1} percent />
+    {/if}
     {#if view.tool !== "eraser" && view.tool !== "fill" && view.tool !== "text"}
       <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
     {/if}
-    {#if view.tool !== "fill" && view.tool !== "text"}
+    {#if view.tool !== "fill" && view.tool !== "text" && !scatter}
       <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
     {/if}
-    {#if isFreehand() || view.tool === "free"}
+    {#if (isFreehand() && !scatter) || view.tool === "free"}
       <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent />
     {/if}
   {/if}
@@ -187,7 +200,7 @@
     </div>
   {/if}
   {#if !look || view.tool !== "move"}
-    <p class="tip">{t(`Tip.${view.tool === "move" && options.whole ? "whole" : view.tool}`)}</p>
+    <p class="tip">{t(`Tip.${view.tool === "move" && options.whole ? "whole" : scatter ? "scatter" : view.tool}`)}</p>
   {/if}
 </section>
 

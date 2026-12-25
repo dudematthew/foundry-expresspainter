@@ -67,6 +67,7 @@ function isOp(v: unknown): v is Op {
   if (!["dx", "dy", "r"].every((key) => v[key] === undefined || Number.isFinite(v[key]))) return false;
   if (!["fill", "line", "text", "font"].every((key) => v[key] === undefined || typeof v[key] === "string")) return false;
   if (v.k === "stroke" ? !Number.isFinite(v.size) || typeof v.paint !== "string" : v.k !== "shape" || !Number.isFinite(v.width)) return false;
+  if (v.seed !== undefined && !Number.isFinite(v.seed)) return false;
   if (v.cuts !== undefined && !(Array.isArray(v.cuts) && v.cuts.every(isOp))) return false;
   try {
     const { x, y, w, h } = prepareOp("", v as unknown as Op).bounds;

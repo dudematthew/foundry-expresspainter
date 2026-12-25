@@ -1,3 +1,4 @@
+import { randomFrom } from "./scatter";
 import type { BrushKind, Paint, Rect } from "./types";
 
 export interface Material {
@@ -21,6 +22,8 @@ export const MATERIALS: readonly Material[] = [
 
 /** Turns paints into canvas fill styles. */
 export interface Palette {
+  /** Only plain colors, without anything drawn on top. For looking at a picture instead of showing it. */
+  readonly flat?: boolean;
   /**
    * The fill for a paint, the name of a `font:`, or null while its image is still loading.
    * @param frame  Where a picture goes.
@@ -140,13 +143,7 @@ export class PaintBox implements Palette {
 
 /** Seamless value noise in 0..1. Seeded, so every client draws the same grain. */
 function paperGrain(size: number, cells: number): Float32Array {
-  let seed = 1337;
-  const random = () => {
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  const random = randomFrom(1337);
   const lattice = Float32Array.from({ length: cells * cells }, random);
   const at = (x: number, y: number) => lattice[(y % cells) * cells + (x % cells)]!;
   const out = new Float32Array(size * size);

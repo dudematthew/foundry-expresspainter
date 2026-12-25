@@ -1,9 +1,21 @@
 import type { Look, Well } from "../core/recolor";
 import type { StackRow } from "../core/stack";
+import type { Thing } from "../core/scatter";
 import type { BrushKind, Paint } from "../core/types";
 import type { Opening, WallType } from "../foundry/wall-types";
 
 export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "fill" | "text" | "door" | "stamp";
+
+/** What has a size of its own. */
+export type SizeKey = Exclude<BrushKind, "scatter"> | Thing | "eraser";
+
+export interface ScatterOptions {
+  paint: Paint;
+  /** How far things land from the pointer, compared with their size. */
+  spread: number;
+  /** 0 to 1. */
+  density: number;
+}
 
 /** What the GM has set up. Remembered per browser. */
 export interface ToolOptions {
@@ -15,7 +27,11 @@ export interface ToolOptions {
   fillOn: boolean;
   lineOn: boolean;
   lineWidth: number;
-  sizes: Record<BrushKind | "eraser", number>;
+  sizes: Record<SizeKey, number>;
+  /** What the scatter brush draws. */
+  thing: Thing;
+  /** Trees stay green when stones are painted gray: each has its own settings. */
+  scatter: Record<Thing, ScatterOptions>;
   opacity: number;
   soft: number;
   smooth: number;
@@ -44,14 +60,26 @@ export interface ToolOptions {
   images: string[];
 }
 
-export const options: ToolOptions = $state({
+export const DEFAULTS: ToolOptions = {
   brush: "pencil",
   paint: "#1d1b1a",
   fill: "mat:flagstone",
   fillOn: true,
   lineOn: true,
   lineWidth: 10,
-  sizes: { pencil: 7, ink: 10, marker: 80, chalk: 16, eraser: 60 },
+  sizes: {
+    pencil: 7, ink: 10, marker: 80, chalk: 16, eraser: 60,
+    tree: 170, pine: 130, bush: 75, grass: 34, rock: 70, rubble: 20,
+  },
+  thing: "tree",
+  scatter: {
+    tree: { paint: "#5f7f3a", spread: 1, density: 0.6 },
+    pine: { paint: "#3d6345", spread: 1, density: 0.6 },
+    bush: { paint: "#6d8c44", spread: 1.5, density: 0.4 },
+    grass: { paint: "#7d9a4a", spread: 3, density: 0.4 },
+    rock: { paint: "#8d8a84", spread: 1.5, density: 0.4 },
+    rubble: { paint: "#9a948a", spread: 3, density: 0.6 },
+  },
   opacity: 1,
   soft: 0,
   smooth: 0.5,
@@ -69,7 +97,9 @@ export const options: ToolOptions = $state({
   stampSize: 1,
   closedStamps: [],
   images: [],
-});
+};
+
+export const options: ToolOptions = $state(structuredClone(DEFAULTS));
 
 /** What the canvas is showing. Written by the paint layer, read by the panel. */
 export const view = $state({
@@ -99,7 +129,11 @@ export const view = $state({
   canRedo: false,
 });
 
-export const sizeKey = (): BrushKind | "eraser" => (view.tool === "eraser" ? "eraser" : options.brush);
+export const sizeKey = (): SizeKey =>
+  view.tool === "eraser" ? "eraser" : options.brush === "scatter" ? options.thing : options.brush;
+/** What the scatter brush is set to, if that is the brush in hand. */
+export const scattering = (): ScatterOptions | null =>
+  view.tool === "brush" && options.brush === "scatter" ? options.scatter[options.thing] : null;
 export const isFreehand = (): boolean => view.tool === "brush" || view.tool === "eraser";
 
 /** Step the brush size, or a shape's outline, by a share of itself, so it feels the same at 4 px and 400 px. */
@@ -125,7 +159,10 @@ export const watch = (read: () => unknown, run: () => void): (() => void) =>
 
 /** Call `save` a moment after the options change. */
 export function rememberOptions(saved: Partial<ToolOptions>, save: (value: ToolOptions) => void): void {
-  Object.assign(options, saved, { sizes: { ...options.sizes, ...saved.sizes } });
+  Object.assign(options, saved, {
+    sizes: { ...options.sizes, ...saved.sizes },
+    scatter: { ...options.scatter, ...saved.scatter },
+  });
   let timer = 0;
   $effect.root(() => {
     $effect(() => {

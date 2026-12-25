@@ -1,5 +1,6 @@
 import { fontOf, scratchContext, type Palette } from "./materials";
-import { isErase, isFrame, isText, type PreparedOp } from "./prepare";
+import { isErase, isFrame, isScatter, isText, type PreparedOp } from "./prepare";
+import { drawScattered, LARGEST, scatteredAt } from "./scatter";
 import { boundsOf, overlap, pad } from "./rect";
 import type { Rect } from "./types";
 
@@ -67,7 +68,7 @@ export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box:
     return layOver(ctx, group, pixels, isErase(op) && !solid ? "destination-out" : "source-over");
   }
   // This has to be known before the canvas is turned.
-  const pixels = prepared.blur || isText(op) ? pixelsOf(ctx, ctx.getTransform(), bounds) : null;
+  const pixels = prepared.blur || isText(op) || isScatter(op) ? pixelsOf(ctx, ctx.getTransform(), bounds) : null;
   ctx.save();
   ctx.translate(dx, dy);
   if (r) ctx.rotate(r);
@@ -79,6 +80,8 @@ export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box:
     paint(ctx, prepared, "#000", prepared.render, pixels);
   } else if (isText(op)) {
     write(ctx, prepared, box, pixels);
+  } else if (isScatter(op) && !box.flat) {
+    scatter(ctx, prepared, box, pixels);
   } else if (op.k === "stroke") {
     paint(ctx, prepared, box.style(op.paint, op.brush), prepared.render, pixels);
   } else {
@@ -87,6 +90,25 @@ export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box:
     if (op.line) paint(ctx, prepared, box.style(op.line), "stroke", pixels);
   }
   ctx.restore();
+}
+
+/** Draw the things of a scatter stroke, as far as they are on this canvas. */
+function scatter(ctx: CanvasRenderingContext2D, { op, local }: PreparedOp, box: Palette, pixels: Rect | null): void {
+  if (!isScatter(op) || !pixels) return;
+  const style = box.style(op.paint, op.brush);
+  if (!style) return; // Still loading.
+  const transform = ctx.getTransform();
+  const { a, b, c, d, e, f } = transform;
+  const reach = op.size * LARGEST * Math.hypot(a, b) * 0.65;
+  // They overlap, so something half-transparent has to be put together first.
+  const target = op.a < 1 ? scratchFor("mask", ctx, transform, pixels) : ctx;
+  target.lineJoin = target.lineCap = "round";
+  local.forEach((point, i) => {
+    const [x, y] = [a * point.x + c * point.y + e, b * point.x + d * point.y + f];
+    if (x < pixels.x - reach || y < pixels.y - reach || x > pixels.x + pixels.w + reach || y > pixels.y + pixels.h + reach) return;
+    drawScattered(target, scatteredAt(point, i, op.seed ?? 0, op.thing, op.size), style, Math.atan2(b, a));
+  });
+  if (target !== ctx) layOver(ctx, target, pixels);
 }
 
 /** Lines of text, compared with the size of the letters. */

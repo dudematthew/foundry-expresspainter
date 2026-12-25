@@ -1,5 +1,7 @@
 /** Everything in src/core is plain TypeScript: no Foundry, no PIXI. That keeps it testable and portable. */
 
+import type { Thing } from "./scatter";
+
 export interface Point {
   x: number;
   y: number;
@@ -20,7 +22,7 @@ export interface Rect {
  */
 export type Paint = string;
 
-export type BrushKind = "pencil" | "ink" | "marker" | "chalk";
+export type BrushKind = "pencil" | "ink" | "marker" | "chalk" | "scatter";
 export type ShapeKind = "line" | "rect" | "ellipse" | "polygon" | "free";
 
 interface BaseOp {
@@ -49,6 +51,10 @@ export interface StrokeOp extends BaseOp {
   size: number;
   /** Hand stabilisation 0..1. */
   smooth: number;
+  /** What the scatter brush draws. Then `pts` isn't a line but the place of each one, and `size` is theirs. */
+  thing?: Thing;
+  /** Makes each stroke look different, and the same for everyone. */
+  seed?: number;
 }
 
 export interface ShapeOp extends BaseOp {

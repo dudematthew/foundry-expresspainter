@@ -2,6 +2,7 @@
 
 ## 0.6.0
 
+- New brush *Scatter*: trees, pines, bushes, grass, rocks and rubble, each with its own size, shape and rotation. Click for a single one or drag for many, in any color or texture
 - Turn a drawing into a token: select it and drop an actor on it, from the sidebar or a compendium. The token looks like the drawing, is as many squares large and stands in the same place, and everything else comes from the actor. Undo brings the drawing back
 - If a tile can't be made because the game system or another module refuses it, the layer comes back by itself
 

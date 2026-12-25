@@ -3,7 +3,7 @@ import { scratchContext } from "./materials";
 import {
   apply, placementOf, put, rotation, round, seenFrom, stretching, toLocal, toWorld, within, type Placement,
 } from "./placement";
-import { halfWidth, isErase, isFrame, isText, prepareOp, type PreparedOp } from "./prepare";
+import { halfWidth, isErase, isFrame, isScatter, isText, prepareOp, type PreparedOp } from "./prepare";
 import { boundsOf, inPolygon, intersects, pad, segmentHits, union } from "./rect";
 import type { Op, Paint, Point, Rect } from "./types";
 
@@ -88,6 +88,7 @@ export function encircled(ops: readonly PreparedOp[], loop: readonly Point[]): P
 
 /** Points at even distances along the line of something, whatever its own points are. */
 export function alongEdge(op: PreparedOp, count: number): Point[] {
+  if (isScatter(op.op)) return op.spine.filter((_, i, { length }) => length <= count || i % Math.ceil(length / count) === 0);
   const parts = segments(op).map(([a, b]) => ({ a, b, length: Math.hypot(b.x - a.x, b.y - a.y) }));
   const total = parts.reduce((sum, { length }) => sum + length, 0);
   if (!total) return [op.spine[0]!];
@@ -238,8 +239,8 @@ export function withMarks(ops: readonly PreparedOp[], index: number): { op: Op; 
 export const contains = (r: Rect, p: Point): boolean =>
   p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 
-function segments({ spine, closed }: PreparedOp): Array<[Point, Point]> {
-  if (spine.length === 1) return [[spine[0]!, spine[0]!]];
+function segments({ op, spine, closed }: PreparedOp): Array<[Point, Point]> {
+  if (spine.length === 1 || isScatter(op)) return spine.map((p) => [p, p]);
   const list = spine.slice(1).map((p, i): [Point, Point] => [spine[i]!, p]);
   if (closed) list.push([spine.at(-1)!, spine[0]!]);
   return list;

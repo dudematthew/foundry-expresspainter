@@ -19,6 +19,7 @@
       "move": "Drag around any part of the picture, then drag it somewhere else. Alt+drag copies it, Delete erases it, and the handles resize and turn. Ctrl+drag moves the whole layer.",
       "whole": "Click a stroke or shape to move it or change its color. Shift+click or Shift+drag selects several, Alt+drag copies, Ctrl+drag moves the whole layer.",
       "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke. Alt+click takes a color from the map.",
+      "scatter": "Click for a single one, or drag for many. Going over the same spot fills the gaps. Shift+wheel changes size.",
       "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
       "line": "Alt locks the angle. Shift ignores the grid.",
       "rect": "Alt makes a square. Shift ignores the grid.",
@@ -97,7 +98,18 @@
       "marker": "Paint",
       "markerHint": "Even width, for terrain, roads and rivers",
       "chalk": "Chalk",
-      "chalkHint": "Rough, dusty line"
+      "chalkHint": "Rough, dusty line",
+      "scatter": "Scatter",
+      "scatterHint": "Trees, rocks and more, each one a little different"
+    },
+    "Thing": {
+      "Label": "What to scatter",
+      "tree": "Trees",
+      "pine": "Pines",
+      "bush": "Bushes",
+      "grass": "Grass",
+      "rock": "Rocks",
+      "rubble": "Rubble"
     },
     "Move": {
       "How": "Select with",
@@ -164,6 +176,8 @@
     "Option": {
       "size": "Size",
       "lineWidth": "Outline",
+      "spread": "Spread",
+      "density": "Density",
       "opacity": "Opacity",
       "soft": "Soft edge",
       "smooth": "Smoothing",
