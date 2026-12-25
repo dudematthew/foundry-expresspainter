@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rotation, translation } from "../src/core/placement";
-import { chainOf, cutWalls, distanceOn, moveWall, openWall, partsIn, pointOn, wallAt, wallsOn, withoutDoubles, type Wall } from "../src/core/wallcut";
+import { chainOf, cutWalls, distanceOn, following, moveWall, openWall, partsIn, pointOn, wallAt, wallsOn, withoutDoubles, type Wall } from "../src/core/wallcut";
 import type { Segment } from "../src/core/walls";
 
 let n = 0;
@@ -76,6 +76,33 @@ describe("not building twice", () => {
   it("builds only the missing part of a shared wall", () =>
     expect(withoutDoubles([[400, 0, 400, 500]], room)).toEqual([[400, 300, 400, 500]]));
   it("is not disturbed by walls that cross", () => expect(withoutDoubles([[200, -100, 200, 400]], room)).toEqual([[200, -100, 200, 400]]));
+});
+
+describe("two rooms that nearly touch", () => {
+  // `room` is 400 by 300, and this one starts 5 pixels away from it.
+  const next: Segment[] = [[405, 0, 800, 0], [800, 0, 800, 300], [800, 300, 405, 300], [405, 300, 405, 0]];
+  it("share the wall between them, without a gap at its ends", () => {
+    expect(withoutDoubles(next, room, 6)).toEqual([[400, 0, 800, 0], [800, 0, 800, 300], [800, 300, 400, 300]]);
+    expect(withoutDoubles(next, room)).toHaveLength(4);
+  });
+  it("also when they overlap a little, or one is longer", () => {
+    expect(withoutDoubles([[396, -100, 396, 400], [396, -100, 700, -100]], room, 6)).toEqual([[396, -100, 396, 0], [396, 300, 396, 400], [396, -100, 700, -100]]);
+  });
+  it("but not walls that only meet", () => {
+    expect(withoutDoubles([[405, 100, 800, 100]], room, 6)).toEqual([[405, 100, 800, 100]]);
+  });
+});
+
+describe("a wall that was edited in between", () => {
+  it("makes the same move from where it is", () => {
+    expect(following([0, -50, 400, -50], [0, 0, 400, 0], [100, 200, 500, 200])).toEqual([100, 150, 500, 150]);
+  });
+  it("turns and grows along", () => {
+    // Twice as large and turned by a quarter.
+    expect(following([0, 10, 100, 10], [0, 0, 100, 0], [0, 0, 0, 200])).toEqual([-20, 0, -20, 200]);
+    const [from, to]: Segment[] = [[30, 40, 260, 90], [500, 20, 380, 270]] as Segment[];
+    expect(following(to!, to!, from!)).toEqual(from);
+  });
 });
 
 it("tells which walls are on something", () => {

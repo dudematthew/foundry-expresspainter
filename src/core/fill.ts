@@ -144,8 +144,8 @@ export function planFill(place: FillPlace, paint: Paint, opacity: number, box: P
   closeHoles(region, covered, size, picture ? (square * scale * 0.4) ** 2 : Math.max(6, (square * scale * 0.05) ** 2));
 
   // Something with a very ragged edge, like a color in a photo, needs a coarser outline.
-  let found = outlineOf(region, size, 0.8);
-  for (let tolerance = 1.6; found && found.outline.length > 4000 && tolerance < 20; tolerance *= 2) found = outlineOf(region, size, tolerance);
+  let found = outlineOf(region, size, 0.8, free);
+  for (let tolerance = 1.6; found && found.outline.length > 4000 && tolerance < 20; tolerance *= 2) found = outlineOf(region, size, tolerance, free);
   if (!found || found.outline.length < 3) return null;
   const toScene = (p: Point): Point => ({ x: p.x / scale + area.x, y: p.y / scale + area.y });
   const holes = found.holes.sort((a, b) => b.length - a.length).slice(0, 200);

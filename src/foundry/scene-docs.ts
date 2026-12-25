@@ -1,4 +1,5 @@
-import type { Wall } from "../core/wallcut";
+import { following, isPartOf, type Wall } from "../core/wallcut";
+import type { Segment } from "../core/walls";
 import { MODULE_ID } from "./constants";
 
 type Doc = Record<string, unknown> & { _id: string };
@@ -43,6 +44,18 @@ function differences(before: Doc, after: Doc): Doc | null {
   return keys.length ? { _id: after._id, ...Object.fromEntries(keys.map((key) => [key, after[key]])) } : null;
 }
 
+const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * What has to change so that something goes from `was` to `doc`. If a wall was edited in the meantime, it isn't where
+ * it was any more, and then it makes the same move from where it is now.
+ */
+function step(now: Doc, was: Doc, doc: Doc): Doc | null {
+  const change = differences(was, doc);
+  if (change?.c && !isSame(now.c, was.c)) change.c = following(now.c as Segment, was.c as Segment, doc.c as Segment);
+  return change;
+}
+
 /** Makes changes one after the other, and knows what the scene will be like once they are all done. */
 export class SceneDocs {
   #queue: DocChange[] = [];
@@ -69,7 +82,7 @@ export class SceneDocs {
       for (const doc of after) {
         const now = walls.get(doc._id);
         const was = old.get(doc._id);
-        if (now && was) walls.set(doc._id, { ...now, ...differences(was, doc) });
+        if (now && was) walls.set(doc._id, { ...now, ...step(now, was, doc) });
         else if (!was) walls.set(doc._id, doc);
       }
     }
@@ -114,13 +127,14 @@ export class SceneDocs {
   }
 
   async #carryOut({ type, before, after }: DocChange): Promise<void> {
-    const there = this.scene.getEmbeddedCollection(type) as unknown as Map<string, unknown>;
+    const there = this.scene.getEmbeddedCollection(type) as unknown as Map<string, { toObject(): Doc }>;
     const [old, next] = [byId(before), byId(after)];
     // Something that should be there but isn't was deleted by someone else. Moving it back is no reason to revive it.
     const made = after.filter(({ _id }) => !there.has(_id) && !old.has(_id));
     const changed = after.flatMap((doc) => {
       const was = old.get(doc._id);
-      return (there.has(doc._id) && was && differences(was, doc)) || [];
+      const now = there.get(doc._id);
+      return (now && was && step(now.toObject(), was, doc)) || [];
     });
     const gone = before.map(({ _id }) => _id).filter((id) => !next.has(id) && there.has(id));
     // Foundry's own layers have an undo history too. Our changes stay out of it, since undoing only the wall half
@@ -141,9 +155,9 @@ function shifted(doc: Doc, direction: 1 | -1): Doc {
   return { ...doc, c: [x1! + x, y1! + y, x2! + x, y2! + y].map(Math.round) };
 }
 
-/** One step in the undo history of Foundry's own Walls or Tiles layer. */
+/** One step in the undo history of Foundry's own Walls or Tiles layer: what to put back, or for a new wall only its id. */
 interface NativeStep {
-  data: Array<{ _id: string }>;
+  data: Doc[];
 }
 
 const layerOf = (type: DocChange["type"]) =>
@@ -152,28 +166,38 @@ const layerOf = (type: DocChange["type"]) =>
 /**
  * Every tool in Foundry has an undo history of its own, and it stays that way. But a step in the Walls controls
  * remembers where a wall was. Once painting has moved that wall, undoing the step would tear it off its room.
- * So such steps are taken out for as long as our change stands. Returns what puts them back.
+ * So the steps move along with their walls. Only those about a wall that is gone, because it was cut or deleted, are
+ * taken out for as long as our change stands. Returns what makes everything as it was.
  */
-export function setAside(changes: readonly DocChange[]): () => void {
-  const kept = changes.flatMap(({ type, before }) => {
+export function adaptHistory(changes: readonly DocChange[]): () => void {
+  const kept = changes.flatMap(({ type, before, after }) => {
     const layer = layerOf(type);
     if (!layer?.history?.length || !before.length) return [];
-    const ids = new Set(before.map(({ _id }) => _id));
+    const place = (docs: Doc[]) => byId(type === "Wall" ? docs.map((doc) => shifted(doc, 1)) : docs);
+    const [old, next] = [place(before), place(after)];
+    const adapted = (entry: Doc): Doc[] => {
+      const [was, is] = [old.get(entry._id), next.get(entry._id)];
+      if (!was) return [entry];
+      if (!is) return [];
+      if (!entry.c || !was.c || isSame(was.c, is.c)) return [entry];
+      // Only a piece is left of it.
+      if (isPartOf(is.c as Segment, was.c as Segment)) return [];
+      return [{ ...entry, c: following(entry.c as Segment, was.c as Segment, is.c as Segment) }];
+    };
     const steps = [...layer.history];
     const data = steps.map((step) => step.data);
-    for (const step of steps) step.data = step.data.filter(({ _id }) => !ids.has(_id));
-    layer.history = steps.filter((step) => step.data.length);
-    return data.some((d, i) => d.length !== steps[i]!.data.length) ? [{ layer, steps, data }] : [];
+    for (const step of steps) step.data = step.data.flatMap(adapted);
+    const gone = new Set(steps.filter((step) => !step.data.length));
+    layer.history = steps.filter((step) => !gone.has(step));
+    return [{ layer, steps, data, gone }];
   });
   return () => {
-    for (const { layer, steps, data } of kept) {
-      // What was done in the Walls controls since then goes on top.
+    for (const { layer, steps, data, gone } of kept) {
+      // What was done in the Walls controls since then goes on top, and what was undone there stays undone.
       const now = layer.history;
       const since = now.filter((step) => !steps.includes(step));
-      // One that is missing although it had nothing to do with this was undone in the meantime.
-      const back = steps.filter((step, i) => now.includes(step) || step.data.length < data[i]!.length);
       steps.forEach((step, i) => (step.data = data[i]!));
-      layer.history = [...back, ...since];
+      layer.history = [...steps.filter((step) => now.includes(step) || gone.has(step)), ...since];
     }
   };
 }

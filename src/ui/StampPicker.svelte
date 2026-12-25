@@ -13,18 +13,45 @@
     input.value = "";
   }
 
+  /** With this many stamps, looking for one takes longer than typing its name. */
+  const MANY = 12;
+  let search = $state("");
+  const words = $derived(view.stamps.length > MANY ? search.toLowerCase().split(/\s+/).filter(Boolean) : []);
+  const groups = $derived.by(() => {
+    const found = view.stamps.filter(({ name, group }) => words.every((word) => `${group} ${name}`.toLowerCase().includes(word)));
+    return [...new Set(found.map(({ group }) => group))].map((name) => ({ name, stamps: found.filter(({ group }) => group === name) }));
+  });
+  // While searching, everything that fits is shown.
+  const isClosed = (group: string) => !words.length && options.closedStamps.includes(group);
+  const toggle = (group: string) =>
+    (options.closedStamps = options.closedStamps.includes(group) ? options.closedStamps.filter((g) => g !== group) : [...options.closedStamps, group]);
+
   const chosen = $derived(view.stamps.find((s) => s.id === options.stamp));
 </script>
 
 {#if view.stamps.length}
+  {#if view.stamps.length > MANY}
+    <input type="search" class="search" placeholder={t("Stamp.search")} aria-label={t("Stamp.search")} bind:value={search}
+      onkeydown={(e) => { e.stopPropagation(); if (e.key === "Escape") search = ""; }} />
+  {/if}
   <div class="stamps" role="radiogroup" aria-label={t("Stamp.Heading")}>
-    {#each view.stamps as { id, name, thumb, walls, group }, i (id)}
-      {#if group && group !== view.stamps[i - 1]?.group}
-        <h4>{group}</h4>
+    {#each groups as { name: group, stamps: list } (group)}
+      {#if group}
+        <h4>
+          <button type="button" class="group" aria-expanded={!isClosed(group)} onclick={() => toggle(group)}>
+            <i class={["fa-solid", isClosed(group) ? "fa-caret-right" : "fa-caret-down"]} inert></i><span>{group}</span><small>{list.length}</small>
+          </button>
+        </h4>
       {/if}
-      <button type="button" role="radio" aria-checked={options.stamp === id} aria-label={name} data-tooltip={name}
-        class={{ on: options.stamp === id }} style:background-image={thumb ? `url("${thumb}")` : null}
-        onclick={() => (options.stamp = options.stamp === id ? null : id)}>{thumb ? "" : name}{#if walls}<i class="fa-solid fa-block-brick" inert></i>{/if}</button>
+      {#if !isClosed(group)}
+        {#each list as { id, name, thumb, walls } (id)}
+          <button type="button" role="radio" aria-checked={options.stamp === id} aria-label={name} data-tooltip={name}
+            class={["stamp", { on: options.stamp === id }]} style:background-image={thumb ? `url("${thumb}")` : null}
+            onclick={() => (options.stamp = options.stamp === id ? null : id)}>{thumb ? "" : name}{#if walls}<i class="fa-solid fa-block-brick" inert></i>{/if}</button>
+        {/each}
+      {/if}
+    {:else}
+      <p class="none">{t("Stamp.NotFound")}</p>
     {/each}
   </div>
   {#if chosen}
@@ -59,12 +86,16 @@
   .stamps {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* Or the rows shrink to fit, and the pictures lie on top of each other. */
+    grid-auto-rows: max-content;
+    flex: none;
     gap: 5px;
-    max-height: 210px;
+    /* About five rows. The panel itself scrolls too if the screen is small. */
+    max-height: 300px;
     padding: 2px;
     overflow-y: auto;
   }
-  .stamps button {
+  .stamp {
     width: 100%;
     height: auto;
     min-height: 0;
@@ -79,10 +110,10 @@
     color: #222;
     font-size: var(--font-size-10);
   }
-  .stamps button {
+  .stamp {
     position: relative;
   }
-  .stamps i {
+  .stamp i {
     position: absolute;
     right: 3px;
     bottom: 3px;
@@ -111,14 +142,40 @@
   .book i {
     margin: 0;
   }
-  .stamps h4 {
+  .stamps h4,
+  .none {
     grid-column: 1 / -1;
-    margin: 2px 0 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    min-width: 0;
+    margin: 0;
+  }
+  .group {
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 22px;
+    min-height: 0;
+    padding: 0 2px;
+    border: none;
+    box-shadow: none;
+    background: none;
     font-size: var(--font-size-12);
     color: var(--color-text-subtle);
+  }
+  .group i {
+    width: 8px;
+    margin: 0;
+  }
+  .group span {
+    flex: 1;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .search {
+    height: 28px;
   }
   .chosen {
     display: flex;

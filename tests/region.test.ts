@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { closeHoles, growUnder, outlineOf, regionAt, touchesEdge } from "../src/core/region";
+import { closeHoles, distances, growUnder, outlineOf, regionAt, touchesEdge } from "../src/core/region";
+import { inPolygon } from "../src/core/rect";
 
 /** `#` is a line, everything else is free. */
 function picture(rows: string[]) {
@@ -103,5 +104,36 @@ describe("the edge of a fill", () => {
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([1, 9]);
     expect(found.holes).toHaveLength(1);
     expect(outlineOf(new Uint8Array(60), size, 1)).toBeNull();
+  });
+});
+
+describe("outlines drawn by hand", () => {
+  it("are filled completely, also next to the gap", () => {
+    let r = 7; const rnd = () => { r = (r * 16807) % 2147483647; return r / 2147483647; };
+    
+    for (let k = 0; k <= 510; k++) {
+      const [w, h] = [300, 260], sq = 30, free = new Uint8Array(w * h).fill(1), poly: Array<{ x: number; y: number }> = [];
+      const gap = 0.1 + rnd() * 0.45, s = rnd() * 6, a0 = rnd() * 6, R = 70 + rnd() * 25, e = 0.8 + rnd() * 0.5, b1 = rnd() * 9, b2 = rnd() * 6;
+      // These used to leave a slice empty next to the opening.
+      if (![66, 172, 435, 440, 510].includes(k)) continue;
+      const at = (a: number) => { const q = R + b1 * Math.sin(2 * a + s) + b2 * Math.sin(3 * a + 2 * s); return { x: 150 + Math.cos(a) * q * e, y: 130 + Math.sin(a) * q }; };
+      for (let i = 0; i < 1500; i++) { const a = a0 + (6.2832 * i) / 1500, p = at(a); poly.push(p); if (i / 1500 > gap / 6.2832) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) free[Math.round(p.y + dy) * w + Math.round(p.x + dx)] = 0; }
+      const size = { width: w, height: h }, room = distances(free, size), start = 130 * w + 150;
+      let g = regionAt(free, size, start, sq * 0.14, undefined, room);
+      if (touchesEdge(g, size)) { const v = regionAt(free, size, start, sq * 1.3, 1.5, room); if (!touchesEdge(v, size)) g = v; }
+      growUnder(g, free, Uint8Array.from(free, (f) => 1 - f), size, 2);
+      const o = outlineOf(g, size, 0.8, free)!;
+      let miss = 0; for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (inPolygon({ x, y }, poly) && !inPolygon({ x, y }, o.outline)) { const d = Math.min(...poly.filter((_, i) => i % 9 === 0).map((p) => Math.hypot(p.x - x, p.y - y))); if (d > 6) miss++; }
+      expect(miss, `outline ${k}`).toBe(0);
+      expect(o.holes).toEqual([]);
+    }
+  });
+
+  it("are closed with a straight line", () => {
+    const { free, size, at } = room(8);
+    const { outline } = outlineOf(regionAt(free, size, at(40, 35), 12), size, 0.8, free)!;
+    // Four corners, and hardly anything where the opening is.
+    expect(outline.length).toBeLessThan(10);
+    expect(outline.every(({ x }) => x < 62.5)).toBe(true);
   });
 });

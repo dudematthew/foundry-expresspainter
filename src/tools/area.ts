@@ -192,6 +192,16 @@ export class AreaTool implements Tool {
     this.#choose(this.easel.items.areaAround(ids));
   }
 
+  get selection(): Area | null {
+    return this.#area;
+  }
+
+  reselect(area: Area): void {
+    this.#choose(area);
+    // It may have been changed by someone else since.
+    this.refresh();
+  }
+
   get outline(): Point[] | null {
     return this.#area?.outline ?? null;
   }

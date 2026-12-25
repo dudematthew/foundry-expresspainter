@@ -17,6 +17,8 @@ import { lookOfType } from "./wall-types";
 
 /** Larger textures than this don't load on every graphics card. */
 const MAX_TEXTURE = 8192;
+/** How far apart the walls of two rooms can be to become one, in grid squares. */
+const SIDE_BY_SIDE = 0.06;
 /** Beyond this many walls Foundry's vision starts to slow down, so ask first. */
 const MANY_WALLS = 400;
 
@@ -171,7 +173,7 @@ export async function layerToWalls(
 /** Walls of the chosen kind, leaving out where there are some already. */
 export function newWalls(store: PaintStore, segments: Segment[]): Wall[] {
   const look = lookOfType(options.wallType);
-  return withoutDoubles(segments, store.docs.walls.values()).map((c) => ({ _id: foundry.utils.randomID(), c, ...look }));
+  return withoutDoubles(segments, store.docs.walls.values(), canvas.dimensions!.size * SIDE_BY_SIDE).map((c) => ({ _id: foundry.utils.randomID(), c, ...look }));
 }
 
 async function upload(picture: HTMLCanvasElement, name: string): Promise<string | null> {

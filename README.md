@@ -33,7 +33,7 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 | Shift+click (brush, eraser) | Straight line from the last stroke |
 | Alt+click (brush), or I and a click | Eyedropper: take a color or texture from the map |
 | Alt, Shift (line, rectangle, ellipse) | Keep proportions or angle, ignore the grid |
-| Ctrl+Z, Ctrl+Shift+Z | Undo, redo |
+| Ctrl+Z, Ctrl+Shift+Z | Undo, redo. Ctrl+Z also brings back a selection you gave up by mistake |
 | Right-click or Escape while drawing or dragging | Cancel |
 
 The keys only work while painting, and you can change them in Foundry's Configure Controls. Panning and zooming work as always.
@@ -73,7 +73,7 @@ Marks made with the eraser go along with the thing they are on.
 
 **Stamps.** Select a table, a tree or a campfire and press the stamp button. From then on it is in the Stamp tool (T), in every scene: pick it and click wherever you want one. Escape puts it away.
 
-Stamps are in every world on your Foundry server that uses this module. They are kept in a compendium, *Express Painter Stamps*, which you can also open with the book button in the Stamp tool. Sort them into folders there, and the folders show up as headings in the panel.
+Stamps are in every world on your Foundry server that uses this module. They are kept in a compendium, *Express Painter Stamps*, which you can also open with the book button in the Stamp tool. Sort them into folders there, and the folders show up as headings in the panel, where a click folds them up. With more than a dozen stamps there is a search field, which finds names and folders.
 
 Updating the module doesn't touch them, but uninstalling it deletes them, as Foundry will warn you. *Export all* saves them as a file, as a backup or to give to other GMs, and *Import* reads it. Importing the same file twice does no harm.
 
@@ -93,7 +93,7 @@ They are ordinary Foundry walls, and nothing links them to the paint. So this wo
 
 **Doors and windows.** Press G and click a wall. The opening is one square wide, or as wide as you drag. Clicking a door or window again changes it to what is chosen in the panel, and *Wall* closes it. For locks, sounds and the like, double-click the door in the Walls controls.
 
-**Undo.** As everywhere in Foundry, Ctrl+Z belongs to the tool you are in. While painting it undoes what you painted, along with the walls that went with it. What you did in the Walls controls is undone there.
+**Undo.** As everywhere in Foundry, Ctrl+Z belongs to the tool you are in. While painting it undoes what you painted, along with the walls that went with it. What you did in the Walls controls is undone there, also after the room was moved. Only a wall that painting has cut or deleted can't be undone there until you undo the cut.
 
 **A room with walls in one drag.** Switch on *Walls*, pick the rectangle and drag.
 

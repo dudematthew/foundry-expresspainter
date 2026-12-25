@@ -1,14 +1,14 @@
 import { applyPatches, PatchQueue, type Patch } from "../core/patch";
 import type { PaintDoc } from "../core/types";
 import { MODULE_ID, t } from "./constants";
-import { logFailure, reversed, SceneDocs, setAside, together, type DocChange } from "./scene-docs";
+import { logFailure, reversed, SceneDocs, adaptHistory, together, type DocChange } from "./scene-docs";
 
 interface HistoryEntry {
   undo: Patch[];
   redo: Patch[];
   /** Walls and tiles that changed along with the paint. */
   docs: DocChange[];
-  /** Puts back what had to leave the undo history of Foundry's own layers because of this. */
+  /** Makes the undo history of Foundry's own layers as it was before this. */
   restore?: () => void;
   merge?: string | undefined;
   time: number;
@@ -107,7 +107,7 @@ export class PaintStore {
 
   #add(entry: HistoryEntry, docs: DocChange[]): void {
     if (!docs.length) return;
-    const [before, now] = [entry.restore, setAside(docs)];
+    const [before, now] = [entry.restore, adaptHistory(docs)];
     entry.restore = () => {
       now();
       before?.();
@@ -126,7 +126,7 @@ export class PaintStore {
     const entry = this.#undo.pop();
     if (!entry) return false;
     const docs = entry.docs.map(reversed);
-    setAside(docs);
+    adaptHistory(docs);
     entry.restore?.();
     this.docs.change(docs);
     this.#takeBack(entry);
@@ -138,7 +138,7 @@ export class PaintStore {
     if (!entry) return false;
     entry.undo = this.#apply(entry.redo);
     this.#undo.push(entry);
-    entry.restore = setAside(entry.docs);
+    entry.restore = adaptHistory(entry.docs);
     this.docs.change(entry.docs);
     this.onChange();
     return true;

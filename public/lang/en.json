@@ -131,6 +131,8 @@
       "exportOne": "Save this stamp as a file",
       "export": "Export all",
       "exportHint": "Save all stamps as a file, as a backup or for other GMs",
+      "search": "Find a stamp",
+      "NotFound": "No stamp with that name.",
       "browse": "Open the compendium, to sort stamps into folders. It is the same one in all your worlds",
       "entry": "A stamp of Express Painter. You find it in the Stamp tool (T).",
       "import": "Import",

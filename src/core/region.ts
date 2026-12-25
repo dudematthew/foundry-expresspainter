@@ -32,7 +32,8 @@ const DIAGONAL = 4;
  * then divides everything else among them by distance. The border between two of them ends up in the opening.
  * @param reach  How far to go from the open places, compared with the gap.
  */
-export function regionAt(free: Uint8Array, { width, height }: Grid, start: number, gap: number, reach = Infinity, room = distances(free, { width, height })): Region {
+export function regionAt(free: Uint8Array, size: Grid, start: number, gap: number, reach = Infinity, room = distances(free, size)): Region {
+  const { width, height } = size;
   const region = new Uint8Array(free.length);
   if (!free[start]) return Object.assign(region, { roomy: false });
   const flood = (seeds: number[], open: (i: number) => boolean, visit: (i: number) => void) => {
@@ -56,6 +57,7 @@ export function regionAt(free: Uint8Array, { width, height }: Grid, start: numbe
   const wide = (gap / 2) * STRAIGHT;
   const owner = new Int32Array(free.length);
   const taken = new Uint8Array(free.length);
+  const steps = new Uint32Array(free.length);
   const far = reach * wide;
   const buckets: number[][] = [[], [], [], [], []];
   let owners = 0;
@@ -77,7 +79,7 @@ export function regionAt(free: Uint8Array, { width, height }: Grid, start: numbe
     buckets[distance % 5] = [];
     idle = now.length ? 0 : idle + 1;
     for (const i of now) {
-      if (taken[i]) continue;
+      if (taken[i] || steps[i] !== distance) continue;
       taken[i] = 1;
       const x = i % width;
       for (let dy = -1; dy <= 1; dy++) {
@@ -86,14 +88,17 @@ export function regionAt(free: Uint8Array, { width, height }: Grid, start: numbe
           if ((!dx && !dy) || x + dx < 0 || x + dx >= width || n < 0 || n >= free.length || !free[n] || taken[n]) continue;
           // Not through the crack between two pixels that touch at a corner.
           if (dx && dy && !free[i + dx] && !free[i + dy * width]) continue;
-          if (owner[n]) continue;
           const next = distance + (dx && dy ? DIAGONAL : STRAIGHT);
+          // Whoever is really closest gets it, and not whoever saw it first.
+          if (owner[n] && steps[n]! <= next) continue;
           owner[n] = owner[i]!;
+          steps[n] = next;
           buckets[next % 5]!.push(n);
         }
       }
     }
   }
+  joinPockets(owner, taken, size, (gap / 2) ** 2);
   const mine = owner[start];
   // There was no room to move at all, as inside a narrow outline.
   if (!mine || !taken[start]) return everything();
@@ -186,8 +191,40 @@ export function closeHoles(region: Uint8Array, covered: Uint8Array, { width, hei
   }
 }
 
-/** The outline of a region and of its holes, in pixels, with no more corners than needed. */
-export function outlineOf(region: Uint8Array, { width, height }: Grid, tolerance: number): { outline: Point[]; holes: Point[][] } | null {
+/**
+ * Right at an opening there can be a spot with only just enough room to count as a place of its own. It would claim a
+ * slice of the room and leave it empty. So the smallest places join the one that they share the longest border with.
+ */
+function joinPockets(owner: Int32Array, taken: Uint8Array, { width }: Grid, smallest: number): void {
+  const sizes = new Map<number, number>();
+  for (let i = 0; i < owner.length; i++) if (taken[i]) sizes.set(owner[i]!, (sizes.get(owner[i]!) ?? 0) + 1);
+  const pockets = [...sizes].filter(([, count]) => count < smallest * 4);
+  if (sizes.size < 2 || !pockets.length) return;
+  const small = new Set(pockets.map(([id]) => id));
+  const borders = new Map<number, Map<number, number>>();
+  for (let i = 0; i < owner.length; i++) {
+    if (!taken[i] || !small.has(owner[i]!)) continue;
+    eachSide(i, width, owner.length, (n) => {
+      if (!taken[n] || owner[n] === owner[i]) return;
+      const mine = borders.get(owner[i]!) ?? new Map<number, number>();
+      borders.set(owner[i]!, mine.set(owner[n]!, (mine.get(owner[n]!) ?? 0) + 1));
+    });
+  }
+  const joins = new Map<number, number>();
+  for (const [id] of pockets) {
+    // Only with something larger, so that this can't go in circles.
+    const [best] = [...(borders.get(id) ?? [])].filter(([other]) => sizes.get(other)! > sizes.get(id)!).sort(([, a], [, b]) => b - a);
+    if (best) joins.set(id, best[0]);
+  }
+  const last = (id: number): number => (joins.has(id) ? last(joins.get(id)!) : id);
+  for (let i = 0; i < owner.length; i++) if (joins.has(owner[i]!)) owner[i] = last(owner[i]!);
+}
+
+/**
+ * The outline of a region and of its holes, in pixels, with no more corners than needed.
+ * @param free  If given, the outline goes straight across openings, from one end of the line to the other.
+ */
+export function outlineOf(region: Uint8Array, { width, height }: Grid, tolerance: number, free?: Uint8Array): { outline: Point[]; holes: Point[][] } | null {
   let [x0, y0, x1, y1] = [width, height, -1, -1];
   for (let i = 0; i < region.length; i++) {
     if (!region[i]) continue;
@@ -204,8 +241,24 @@ export function outlineOf(region: Uint8Array, { width, height }: Grid, tolerance
   const rings = (shape?.coordinates ?? []).map((polygon) => polygon.map((ring) => ring.map(([x, y]) => ({ x: x! - 1 + x0, y: y! - 1 + y0 }))));
   const [largest] = rings.sort(([a], [b]) => Math.abs(areaOf(b!)) - Math.abs(areaOf(a!)));
   if (!largest) return null;
-  const [outline, ...holes] = largest.map((ring) => reduced(ring, tolerance));
+  const [outline, ...holes] = largest.map((ring) => reduced(free ? acrossOpenings(ring, region, free, width, height) : ring, tolerance));
   return { outline: outline!, holes: holes.filter((hole) => hole.length > 2) };
+}
+
+/** Leave out the points of a closed ring where nothing but an opening ends the region. */
+function acrossOpenings(ring: Point[], region: Uint8Array, free: Uint8Array, width: number, height: number): Point[] {
+  const isOpen = ({ x, y }: Point): boolean => {
+    for (const px of [Math.floor(x - 0.5), Math.ceil(x - 0.5)]) {
+      for (const py of [Math.floor(y - 0.5), Math.ceil(y - 0.5)]) {
+        if (px >= 0 && py >= 0 && px < width && py < height && free[py * width + px] && !region[py * width + px]) return true;
+      }
+    }
+    return false;
+  };
+  const points = ring.slice(0, -1);
+  const open = points.map(isOpen);
+  const kept = points.filter((_, i) => !open[i] || !open.at(i - 1) || !open[(i + 1) % points.length]);
+  return kept.length > 2 && kept.length < points.length ? [...kept, kept[0]!] : ring;
 }
 
 /** Simplifying keeps the ends, so start at two corners that are far apart. */

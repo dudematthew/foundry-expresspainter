@@ -95,8 +95,11 @@ export class Opener implements Openings {
     const square = this.#squareAt(chain, wall, start ?? at, free);
     if (!start) return square;
     if (free) {
-      const [from, to] = [distanceOn(chain, start), distanceOn(chain, at)].sort((x, y) => x - y) as [number, number];
-      return to - from >= size / 8 ? { chain, from, to } : square;
+      // Exactly from here to there, but always wide enough to see and to use.
+      const [first, last] = [distanceOn(chain, start), distanceOn(chain, at)];
+      const width = Math.min(chain.length, Math.max(Math.abs(last - first), size / 4));
+      const from = Math.min(Math.max(last < first ? first - width : first, 0), chain.length - width);
+      return { chain, from, to: from + width };
     }
     // From the square that was picked, all of it, to wherever the pointer is now.
     const end = snapped(at);

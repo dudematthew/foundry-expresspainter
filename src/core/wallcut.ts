@@ -187,24 +187,71 @@ export function moveWall(wall: Wall, matrix: Matrix): Wall {
   return { ...wall, c: whole([a.x, a.y, b.x, b.y]) };
 }
 
-/** The parts of new walls where none is yet, so that building twice changes nothing. */
-export function withoutDoubles(segments: readonly Segment[], walls: Iterable<Wall>): Segment[] {
+/** How far apart two walls can be and still count as the same one, if they are exactly alike otherwise. */
+const SAME = 1.5;
+
+/**
+ * The parts of new walls where none is yet, so that building twice changes nothing.
+ * @param near  Walls that run side by side within this distance become one, as between two rooms that nearly touch.
+ */
+export function withoutDoubles(segments: readonly Segment[], walls: Iterable<Wall>, near = SAME): Segment[] {
   const there = [...walls];
-  return segments.flatMap((c) => {
+  /** Where a new wall gives way to one that was there. */
+  const ends: Point[] = [];
+  const left = segments.flatMap((c) => {
     const length = lengthOf(c);
     const along = (p: Point) => ((p.x - c[0]) * (c[2] - c[0]) + (p.y - c[1]) * (c[3] - c[1])) / length ** 2;
     const doubles = there.flatMap((wall): Interval[] => {
       const [a, b] = [at(wall.c, 0), at(wall.c, 1)];
-      const part = partInCapsule(c, a, b, 1.5);
+      const slant = Math.abs((b.x - a.x) * (c[3] - c[1]) - (b.y - a.y) * (c[2] - c[0])) / (lengthOf(wall.c) * length || 1);
+      const part = partInCapsule(c, a, b, slant < 0.1 ? Math.max(near, SAME) : SAME);
       if (!part) return [];
       // No further than where the other wall ends.
-      const ends = [along(a), along(b)];
-      const [from, to] = [Math.max(part[0], Math.min(...ends)), Math.min(part[1], Math.max(...ends))];
+      const reach = [along(a), along(b)];
+      const [from, to] = [Math.max(part[0], Math.min(...reach)), Math.min(part[1], Math.max(...reach))];
       // Where two walls merely cross, they share a few pixels. That is not a double.
       return (to - from) * length > 8 || to - from > 0.9 ? [[from, to]] : [];
     });
-    return rest(tidyParts(doubles, length)).map((part) => piece(c, part)).filter((c) => lengthOf(c) >= 1);
+    const parts = tidyParts(doubles, length);
+    for (const part of parts) ends.push(at(c, part[0]), at(c, part[1]));
+    return rest(parts).map((part) => piece(c, part)).filter((c) => lengthOf(c) >= 1);
   });
+  if (near <= SAME) return left;
+  // The walls that met it have to reach the one that is there instead, or light and tokens would slip through.
+  const joined = (p: Point): Point => {
+    if (!ends.some((end) => Math.hypot(end.x - p.x, end.y - p.y) < SAME)) return p;
+    let [best, least] = [p, near + SAME];
+    for (const { c } of there) {
+      const square = (c[2] - c[0]) ** 2 + (c[3] - c[1]) ** 2;
+      const t = square ? ((p.x - c[0]) * (c[2] - c[0]) + (p.y - c[1]) * (c[3] - c[1])) / square : 0;
+      const foot = at(c, Math.min(1, Math.max(0, t)));
+      const distance = Math.hypot(foot.x - p.x, foot.y - p.y);
+      if (distance < least) [best, least] = [foot, distance];
+    }
+    return best;
+  };
+  return left
+    .map((c) => {
+      const [a, b] = [joined(at(c, 0)), joined(at(c, 1))];
+      return whole([a.x, a.y, b.x, b.y]);
+    })
+    .filter((c) => lengthOf(c) >= 1);
+}
+
+/** Is one wall what is left of another, or the other way round? */
+export const isPartOf = (part: Segment, all: Segment): boolean =>
+  lengthOf(part) < lengthOf(all) && [at(part, 0), at(part, 1)].every((p) => partInCapsule(all, p, p, SAME) !== null);
+
+/** Where a wall goes when it follows another change: whatever took `from` to `to` also happens to `c`. */
+export function following(c: Segment, from: Segment, to: Segment): Segment {
+  const [ux, uy] = [from[2] - from[0], from[3] - from[1]];
+  const [vx, vy] = [to[2] - to[0], to[3] - to[1]];
+  const square = ux * ux + uy * uy;
+  if (!square) return c;
+  // Turning and resizing, as one complex number.
+  const [re, im] = [(vx * ux + vy * uy) / square, (vy * ux - vx * uy) / square];
+  const place = (x: number, y: number) => [to[0] + (x - from[0]) * re - (y - from[1]) * im, to[1] + (x - from[0]) * im + (y - from[1]) * re] as const;
+  return whole([...place(c[0], c[1]), ...place(c[2], c[3])]);
 }
 
 /** Where something painted is, for the walls on it. `slack` allows for walls that only roughly follow its edge. */

@@ -185,6 +185,10 @@ export interface Tool {
   /** Select these, which are on the selected layer. */
   take?(ids: string[]): void;
   selectAll?(): boolean;
+  /** What is selected, to remember it. It is another one whenever the selection changes. */
+  readonly selection?: object | null;
+  /** Select again what was selected before. */
+  reselect?(selection: object): void;
   /** The outline of the selected part of the picture. */
   readonly outline?: Point[] | null;
   /** Select this part of the picture. */

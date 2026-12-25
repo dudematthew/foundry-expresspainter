@@ -8,6 +8,11 @@
 - Duplicate a layer, or merge it with the one below
 - Stamps are now in every world of your server. They are kept in a compendium that comes with the module and survives its updates, and its folders show up in the Stamp tool. Stamps you already have are copied there
 - Export stamps as a file, as a backup or for other GMs, along with the pictures they use
+- Find stamps by name or folder once there are more than a dozen
+- Ctrl+Z brings back a selection that you gave up by mistake
+- What you changed in the Walls controls can still be undone there after the room was moved, turned or resized, and undoing the move keeps later changes to its walls
+- Rooms that nearly touch share the wall between them
+- Doors and windows drawn with Shift start and end exactly where you say
 - Fixed: a stamp in your hand could be missing a texture that loaded late
 - Fixed: a soft eraser mark on something that was turned could be cut off
 

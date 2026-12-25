@@ -194,6 +194,15 @@ export class MoveTool implements Tool {
     return this.busy || !this.selected ? null : this.easel.items.clip(this.#ids);
   }
 
+  get selection(): ReadonlySet<string> | null {
+    return this.#ids.size ? this.#ids : null;
+  }
+
+  reselect(ids: ReadonlySet<string>): void {
+    this.#choose([...ids]);
+    this.refresh();
+  }
+
   take(ids: string[]): void {
     this.cancel();
     this.#choose(ids);

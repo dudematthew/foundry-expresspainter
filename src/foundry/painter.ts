@@ -37,6 +37,13 @@ const PIPETTE = `url("data:image/svg+xml,${encodeURIComponent(
 /** How close to the grid something has to get to click into place, in screen pixels. */
 const MAGNET = 8;
 
+/** A selection, and what the last undo step was at that time. */
+interface Remembered {
+  latest: object | undefined;
+  tool: Tool;
+  selection: object;
+}
+
 /** Tools that can be limited to an area. The others deal with whole things, which would only be cut to pieces. */
 const LIMITED: readonly ToolName[] = ["brush", "eraser", "line", "rect", "ellipse", "polygon", "free", "fill"];
 
@@ -270,6 +277,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   onToolChange(): void {
     this.cancel();
+    this.#lost = null;
     const name = ui.controls.control?.name === LAYER_NAME ? ui.controls.tool?.name : undefined;
     if (isToolName(name)) view.tool = name;
     if (view.tool === "move" && this.#stencil) {
@@ -379,7 +387,9 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   toggleStencil(): boolean {
     if (this.busy) return true;
     if (this.#stencil) {
+      const outline = this.#stencil;
       this.#limit(null);
+      this.#lost = { latest: this.#store?.latest, again: () => this.#limit(outline) };
       return true;
     }
     const outline = view.tool === "move" ? this.#tool?.outline : null;
@@ -412,7 +422,9 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     }
     if (!this.busy && this.#stencil && LIMITED.includes(view.tool)) return this.toggleStencil();
     if (!this.busy && !this.#tool?.selected) return false;
+    const before = this.busy ? null : this.#remembered();
     this.cancel();
+    this.#forgetOrKeep(before);
     return true;
   }
 
@@ -430,6 +442,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   down(event: Parameters<Tool["down"]>[0]): void {
     this.#follow(event.points);
     if (this.#samples(event)) return this.#sample(event.points.at(-1)!);
+    this.#before = this.#remembered();
     this.#tool?.down(event);
   }
 
@@ -450,10 +463,38 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   up(event: Parameters<Tool["down"]>[0]): void {
     this.#tool?.up(event);
+    this.#forgetOrKeep(this.#before);
+    this.#before = null;
   }
 
   cancel(): void {
     for (const tool of [...Object.values(this.#tools), this.#strokes]) tool.cancel();
+  }
+
+  /* ------------------------------------- Selections that are gone ------------------------------------- */
+
+  /** A selection given up by mistake. Ctrl+Z brings it back, as long as nothing else was done since. */
+  #lost: { latest: object | undefined; again: () => void } | null = null;
+  #before: Remembered | null = null;
+
+  #remembered(): Remembered | null {
+    const tool = this.#tool;
+    return tool?.selection ? { latest: this.#store?.latest, tool, selection: tool.selection } : null;
+  }
+
+  #forgetOrKeep(before: Remembered | null): void {
+    const { tool, selection, latest } = before ?? {};
+    // If it was moved or changed, then undoing that is what brings it back.
+    if (!tool || !selection || tool !== this.#tool || latest !== this.#store?.latest || tool.selection === selection) return;
+    this.#lost = { latest, again: () => tool === this.#tool && tool.reselect?.(selection) };
+  }
+
+  #reselect(): boolean {
+    const lost = this.#lost;
+    this.#lost = null;
+    if (!lost || lost.latest !== this.#store?.latest) return false;
+    lost.again();
+    return true;
   }
 
   /** Stop what is being drawn, but keep a selection. */
@@ -713,8 +754,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   /** In the middle of a polygon, undo takes back the last corner. */
   undo(): void {
-    if (!this.busy) this.#store?.undo();
-    else if (!this.stepBack()) this.cancel();
+    if (!this.busy) return void (this.#reselect() || this.#store?.undo());
+    if (!this.stepBack()) this.cancel();
   }
 
   redo(): void {

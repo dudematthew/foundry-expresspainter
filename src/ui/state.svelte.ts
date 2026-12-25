@@ -38,6 +38,8 @@ export interface ToolOptions {
   /** The chosen stamp, and how large it is compared with the original. */
   stamp: string | null;
   stampSize: number;
+  /** Folders of stamps that are folded up. */
+  closedStamps: string[];
   /** Image textures the GM has added to the palette. */
   images: string[];
 }
@@ -65,6 +67,7 @@ export const options: ToolOptions = $state({
   textOutline: true,
   stamp: null,
   stampSize: 1,
+  closedStamps: [],
   images: [],
 });
 
