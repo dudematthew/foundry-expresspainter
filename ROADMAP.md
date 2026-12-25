@@ -56,7 +56,7 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 ## 0.6: Faster scenes
 
 - [x] Drawing to token: select something you drew and drop an actor from the sidebar on it
-- [ ] Scatter brush: trees, rocks and rubble with random size and rotation
+- [x] Scatter brush: trees, pines, bushes, grass, rocks and rubble with random size and rotation
 - [ ] Use less memory: keep only the layer being edited in full
 - [ ] Dungeon brush: corridors and rooms that join up, with walls around the outside only
 
