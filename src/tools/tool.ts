@@ -1,3 +1,4 @@
+import type { DocChange } from "../foundry/scene-docs";
 import type { Clip } from "../core/clip";
 import type { Frame, Grip, Resize } from "../core/frame";
 import type { Well } from "../core/recolor";
@@ -118,7 +119,8 @@ export interface Items {
   nudge(ids: Ids, by: Point): Point;
   turnBy(ids: Ids, angle: number): void;
   duplicate(ids: Ids, by: Point): string[];
-  remove(ids: Ids): void;
+  /** @param instead  What takes its place, as part of the same undo step. */
+  remove(ids: Ids, instead?: DocChange[]): void;
   /** Give things another fill or line, or with null none. */
   recolor(ids: Ids, well: Well, paint: Paint | null): void;
   clip(ids: Ids): Clip | null;
@@ -141,7 +143,7 @@ export interface Items {
   dropArea(): Area | null;
   nudgeArea(area: Area, by: Point): Area;
   turnArea(area: Area, angle: number): Area;
-  removeArea(area: Area): void;
+  removeArea(area: Area, instead?: DocChange[]): void;
   /** The paint in it on its own, or null if there is none. */
   clipArea(area: Area): Clip | null;
   /** An area around these things, or around everything on the layer. */
@@ -177,7 +179,9 @@ export interface Tool {
   /** Turn what is selected, one step. False if there is nothing to turn. */
   turn?(direction: number): boolean;
   duplicate?(): boolean;
-  remove?(): boolean;
+  remove?(instead?: DocChange[]): boolean;
+  /** Is this point on what is selected? */
+  covers?(point: Point): boolean;
   /** Repaint what is selected. False if nothing is. */
   recolor?(well: Well, paint: Paint | null): boolean;
   /** What is selected, to be copied or made into a stamp. */

@@ -32,8 +32,16 @@ Hooks.on("updateScene", (scene, changed, _options, userId) => {
   if (scene === canvas.scene && "foregroundElevation" in changed) PaintLayer.current?.painter.refresh();
 });
 
-Hooks.on("deleteTile", (tile, options, userId) => {
-  if (userId === game.userId && (options as { isUndo?: boolean }).isUndo) PaintStore.onUndoTile(tile.parent, tile.id!);
+for (const type of ["Tile", "Token"] as const) {
+  Hooks.on(`delete${type}`, (document: { parent: Scene.Implementation | null; id: string | null }, options: object, userId: string) => {
+    if (userId === game.userId && "isUndo" in options && options.isUndo) PaintStore.onUndo(document.parent, document.id!);
+  });
+}
+
+// An actor on a selected drawing makes that drawing its token. Anywhere else, Foundry does what it always does.
+Hooks.on("dropCanvasData", (_canvas, data, event) => {
+  const layer = PaintLayer.current;
+  if (layer?.active && layer.painter.dropActor(data as never, event as DragEvent)) return false;
 });
 
 for (const event of ["createWall", "updateWall", "deleteWall"] as const) {

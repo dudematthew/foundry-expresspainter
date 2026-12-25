@@ -1,3 +1,4 @@
+import type { DocChange } from "../foundry/scene-docs";
 import type { Clip } from "../core/clip";
 import { heldBy, resizeTo, type Frame, type Grip } from "../core/frame";
 import type { Well } from "../core/recolor";
@@ -178,9 +179,13 @@ export class MoveTool implements Tool {
     return true;
   }
 
-  remove(): boolean {
+  covers(point: Point): boolean {
+    return !!this.selected && this.easel.items.holds(this.#ids, point);
+  }
+
+  remove(instead?: DocChange[]): boolean {
     if (this.busy || !this.selected) return false;
-    this.easel.items.remove(this.#ids);
+    this.easel.items.remove(this.#ids, instead);
     return true;
   }
 

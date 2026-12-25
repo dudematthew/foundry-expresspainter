@@ -7,10 +7,10 @@ type Doc = Record<string, unknown> & { _id: string };
 /**
  * A change to Foundry documents, such as walls, that goes together with a change to the paint.
  * What is only in `before` is deleted, what is only in `after` is made, and what is in both is changed.
- * Walls are given as seen from the corner of the scene, like paint. Tiles are as Foundry has them.
+ * Walls are given as seen from the corner of the scene, like paint. Tiles and tokens are as Foundry has them.
  */
 export interface DocChange {
-  type: "Tile" | "Wall";
+  type: "Tile" | "Token" | "Wall";
   before: Doc[];
   after: Doc[];
 }
@@ -19,7 +19,7 @@ export const reversed = ({ type, before, after }: DocChange): DocChange => ({ ty
 
 /** Two changes, one after the other, as a single one. */
 export function together(first: readonly DocChange[], second: readonly DocChange[]): DocChange[] {
-  return (["Tile", "Wall"] as const).flatMap((type) => {
+  return (["Tile", "Token", "Wall"] as const).flatMap((type) => {
     const start = new Map<string, Doc | undefined>();
     const end = new Map<string, Doc | undefined>();
     for (const change of [...first, ...second]) {
@@ -63,10 +63,13 @@ export class SceneDocs {
   #walls: ReadonlyMap<string, Wall> | null = null;
   /** The walls look different now. */
   onWalls: () => void = () => {};
+  /** Resolves once everything so far is on the server, or has failed. */
+  settled: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly scene: Scene.Implementation,
-    private readonly onError: (error: unknown) => void,
+    /** @param lost  Tiles and tokens that were not made. */
+    private readonly onError: (error: unknown, lost: string[]) => void,
   ) {}
 
   /** All walls of the scene, including changes that are still on their way to the server. */
@@ -103,12 +106,12 @@ export class SceneDocs {
       this.#queue.push({ type, before: place(before), after: place(after) });
     }
     this.refresh();
-    void this.#work();
+    if (!this.#busy) this.settled = this.#work();
   }
 
   async #work(): Promise<void> {
-    if (this.#busy) return;
     this.#busy = true;
+    let failed: { error: unknown; lost: string[] } | null = null;
     try {
       while (this.#queue.length) {
         // Whatever has piled up since the last trip to the server goes in one, as after a held Ctrl+Z.
@@ -118,16 +121,22 @@ export class SceneDocs {
         this.#walls = null;
       }
     } catch (error) {
+      const made = this.#queue.flatMap(({ type, after }) => (type === "Wall" ? [] : after.map(({ _id }) => [type, _id] as const)));
+      failed = { error, lost: made.filter(([type, id]) => !this.#there(type).has(id)).map(([, id]) => id) };
       this.#queue = [];
-      this.onError(error);
     } finally {
       this.#busy = false;
       this.refresh();
     }
+    if (failed) this.onError(failed.error, failed.lost);
+  }
+
+  #there(type: DocChange["type"]): Map<string, { toObject(): Doc }> {
+    return this.scene.getEmbeddedCollection(type) as unknown as Map<string, { toObject(): Doc }>;
   }
 
   async #carryOut({ type, before, after }: DocChange): Promise<void> {
-    const there = this.scene.getEmbeddedCollection(type) as unknown as Map<string, { toObject(): Doc }>;
+    const there = this.#there(type);
     const [old, next] = [byId(before), byId(after)];
     // Something that should be there but isn't was deleted by someone else. Moving it back is no reason to revive it.
     const made = after.filter(({ _id }) => !there.has(_id) && !old.has(_id));
@@ -138,11 +147,12 @@ export class SceneDocs {
     });
     const gone = before.map(({ _id }) => _id).filter((id) => !next.has(id) && there.has(id));
     // Foundry's own layers have an undo history too. Our changes stay out of it, since undoing only the wall half
-    // of a change would tear it apart. A tile is all that is left of a layer, so there Foundry's undo is welcome:
-    // PaintStore.onUndoTile then brings the layer back.
+    // of a change would tear it apart. A tile or token is all that is left of the paint, so there Foundry's undo is
+    // welcome: PaintStore.onUndo then brings the paint back.
     const ours = { isUndo: true } as never;
     // First what is new, so that a wall in two pieces never has a hole for the players to look through.
     if (made.length) await this.scene.createEmbeddedDocuments(type, made as never, { keepId: true, ...(type === "Wall" && { isUndo: true }) } as never);
+    if (type !== "Wall" && made.some(({ _id }) => !there.has(_id))) throw new Error(`The game system or a module didn't allow this ${type.toLowerCase()}`);
     if (changed.length) await this.scene.updateEmbeddedDocuments(type, changed as never, ours);
     if (gone.length) await this.scene.deleteEmbeddedDocuments(type, gone, ours);
   }
@@ -155,13 +165,13 @@ function shifted(doc: Doc, direction: 1 | -1): Doc {
   return { ...doc, c: [x1! + x, y1! + y, x2! + x, y2! + y].map(Math.round) };
 }
 
-/** One step in the undo history of Foundry's own Walls or Tiles layer: what to put back, or for a new wall only its id. */
+/** One step in the undo history of Foundry's own layers: what to put back, or for a new wall only its id. */
 interface NativeStep {
   data: Doc[];
 }
 
 const layerOf = (type: DocChange["type"]) =>
-  (type === "Tile" ? canvas.tiles : canvas.walls) as unknown as { history: NativeStep[] } | undefined;
+  ({ Tile: canvas.tiles, Token: canvas.tokens, Wall: canvas.walls })[type] as unknown as { history: NativeStep[] } | undefined;
 
 /**
  * Every tool in Foundry has an undo history of its own, and it stays that way. But a step in the Walls controls

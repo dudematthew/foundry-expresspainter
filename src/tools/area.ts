@@ -1,4 +1,5 @@
 import simplify from "simplify-js";
+import type { DocChange } from "../foundry/scene-docs";
 import type { Clip } from "../core/clip";
 import { heldBy, resizeTo, type Frame, type Grip } from "../core/frame";
 import { inPolygon } from "../core/rect";
@@ -175,11 +176,15 @@ export class AreaTool implements Tool {
     return true;
   }
 
-  remove(): boolean {
+  covers(point: Point): boolean {
+    return !!this.#area && inPolygon(point, this.#area.outline);
+  }
+
+  remove(instead?: DocChange[]): boolean {
     if (this.busy || !this.#area) return false;
     const area = this.#area;
     this.#choose(null);
-    this.easel.items.removeArea(area);
+    this.easel.items.removeArea(area, instead);
     return true;
   }
 

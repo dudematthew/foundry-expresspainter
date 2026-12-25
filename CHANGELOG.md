@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Turn a drawing into a token: select it and drop an actor on it, from the sidebar or a compendium. The token looks like the drawing, is as many squares large and stands in the same place, and everything else comes from the actor. Undo brings the drawing back
+- If a tile can't be made because the game system or another module refuses it, the layer comes back by itself
+
 ## 0.5.0
 
 - New tool *Fill* (K): click inside an outline, on a floor or on the open map. It goes under the lines, closes the small gaps in hand-drawn outlines and stops at doorways. Lines on other layers count too, and walls while *Walls* is on

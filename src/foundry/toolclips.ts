@@ -5,7 +5,7 @@ import { MODULE_ID } from "./constants";
 const HELP: Record<ToolName, ReadonlyArray<readonly [string, string]>> = {
   move: [
     ["select", "drag"], ["move", "dragInside"], ["copy", "altDrag"], ["turn", "handles"],
-    ["layer", "ctrlDrag"], ["erase", "delete"], ["all", "ctrlA"], ["lasso", "again"],
+    ["layer", "ctrlDrag"], ["erase", "delete"], ["all", "ctrlA"], ["lasso", "again"], ["token", "dropActor"],
   ],
   brush: [["draw", "drag"], ["size", "shiftScroll"], ["straight", "shiftClick"], ["sample", "altClick"], ["cancel", "right"]],
   eraser: [["erase", "drag"], ["size", "shiftScroll"], ["straight", "shiftClick"], ["cancel", "right"]],

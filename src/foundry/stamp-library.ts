@@ -1,7 +1,7 @@
 import type { Clip } from "../core/clip";
 import { filesIn, readStamp, withFiles } from "../core/stampfile";
 import { MODULE_ID, t } from "./constants";
-import { asDataUrl, ensureFolder, extensionOf, listFiles, putFile, readFile } from "./files";
+import { asDataUrl, ensureFolder, extensionOf, fingerprint, listFiles, putFile, readFile } from "./files";
 
 /** Something saved to be used again: a table, a tree, a campfire. */
 export interface Stamp {
@@ -139,17 +139,4 @@ async function listPictures(): Promise<string[]> {
   await ensureFolder(PICTURES);
   const lists = await Promise.all([".webp", ".png", ".jpg"].map((ending) => listFiles(PICTURES, ending)));
   return lists.flatMap((list) => list ?? []);
-}
-
-/** A short name for some data. The browser's own way to do this isn't there on plain http, which many games run on. */
-function fingerprint(text: string): string {
-  let [a, b] = [0xdeadbeef, 0x41c6ce57];
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return [a, b].map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
 }

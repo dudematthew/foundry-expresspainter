@@ -79,6 +79,8 @@ Updating the module doesn't touch them, but uninstalling it deletes them, as Fou
 
 **Flattening.** When a layer is done, *Flatten* turns all its strokes into one picture. That keeps the scene small, and you can still paint on it and cut it up. Only the single strokes are gone, until you undo it.
 
+**Drawing a token.** Draw a monster, select it, then drag an actor from the sidebar or a compendium and drop it on the drawing. The drawing becomes a token of that actor: same look, same place, and as many squares large as you drew it. Name, bars, vision and disposition come from the actor, which itself stays as it is. Hold Alt while dropping for a hidden token. Undo brings the drawing back.
+
 **Layers.** Drag a layer above or below Tiles, Tokens and the rest. The eye hides it for everyone, the people icon makes it GM-only, and a double click lets you change its name and give it a color. Below the list you can duplicate a layer, or merge it with the paint layer right below.
 
 **Walls.** One switch in the panel decides whether you work on walls. The rule is simple: if you can see the walls, your tools touch them.
@@ -106,7 +108,7 @@ They are ordinary Foundry walls, and nothing links them to the paint. So this wo
 - "Above tokens" sits at the scene's foreground elevation, so a token flying higher than that is drawn over it.
 - A merged layer keeps its strokes. If one of the two is see-through, or was erased with a soft edge, it becomes a picture instead, because only then it looks the same.
 - Fonts are the ones Foundry offers. Add your own in its settings under *Additional Fonts*.
-- Flattened layers and tiles made from layers are saved in `worlds/<world>/express-painter`. Stamps are in `modules/express-painter/storage`.
+- Flattened layers, and the pictures of tiles and tokens made from paint, are saved in `worlds/<world>/express-painter`. Stamps are in `modules/express-painter/storage`.
 - On a server where modules can't save anything of their own, stamps stay in the world, as they did before version 0.5.
 
 What comes next, and what the module can't do yet, is in the [roadmap](ROADMAP.md).

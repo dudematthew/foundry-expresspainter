@@ -464,10 +464,11 @@ export class Arranger implements Items {
     return [...plan.keys()];
   }
 
-  remove(ids: ReadonlySet<string>): void {
+  /** @param docs  What takes its place, as part of the same undo step. */
+  remove(ids: ReadonlySet<string>, docs: DocChange[] = []): void {
     const layer = view.selected;
     if (!layer || !this.editable()) return;
-    this.#erase([...this.existing(ids)].map((id): Patch => ({ path: ["ops", layer, id], value: DELETE })), this.#wallsOf(ids));
+    this.#erase([...this.existing(ids)].map((id): Patch => ({ path: ["ops", layer, id], value: DELETE })), this.#wallsOf(ids), docs);
   }
 
   recolor(ids: ReadonlySet<string>, well: Well, paint: Paint | null): void {
@@ -481,9 +482,9 @@ export class Arranger implements Items {
   }
 
   /** Remove paint, and the walls there too if the GM works on them. */
-  #erase(patches: Patch[], cut: CutWalls | null): void {
+  #erase(patches: Patch[], cut: CutWalls | null, extra: DocChange[] = []): void {
     const { walls, behind } = this.#sorted(cut);
-    const docs = walls ? [{ type: "Wall" as const, before: walls.before, after: walls.left }] : [];
+    const docs: DocChange[] = [...extra, ...(walls ? [{ type: "Wall" as const, before: walls.before, after: walls.left }] : [])];
     const { store } = this.host;
     if (!store || (!patches.length && !docs.length)) return;
     store.commit(patches, docs);
@@ -727,12 +728,12 @@ export class Arranger implements Items {
     if (ids && walls?.size) this.#held = { key: keyOf(ids), walls: [...walls] };
   }
 
-  removeArea(area: Area): void {
+  removeArea(area: Area, docs: DocChange[] = []): void {
     const { ids, outline } = area;
     if (ids) {
       const layer = view.selected;
       if (!layer || !this.editable()) return;
-      return this.#erase([...this.existing(ids)].map((id): Patch => ({ path: ["ops", layer, id], value: DELETE })), this.#wallsIn(area));
+      return this.#erase([...this.existing(ids)].map((id): Patch => ({ path: ["ops", layer, id], value: DELETE })), this.#wallsIn(area), docs);
     }
     const { store } = this.host;
     const layer = view.selected;
@@ -741,9 +742,9 @@ export class Arranger implements Items {
     const ops = this.#ops();
     const { gone, needed } = tidy(ops, prepareOp(id, op), 200);
     const cut = this.#wallsIn(area);
-    if (!needed && !gone.length) return options.walls ? this.#erase([], cut) : undefined;
+    if (!needed && !gone.length) return options.walls || docs.length ? this.#erase([], cut, docs) : undefined;
     const patches = gone.map((id): Patch => ({ path: ["ops", layer, id], value: DELETE }));
-    this.#erase(needed ? [...patches, setOp(layer, id, op)] : patches, cut);
+    this.#erase(needed ? [...patches, setOp(layer, id, op)] : patches, cut, docs);
   }
 
   clipArea(area: Area): Clip | null {

@@ -50,8 +50,10 @@ export class PaintStore {
 
   private constructor(readonly scene: Scene.Implementation) {
     this.doc = this.#read();
-    this.docs = new SceneDocs(scene, (error) => {
+    this.docs = new SceneDocs(scene, (error, lost) => {
       logFailure(error);
+      // Nothing took the place of the paint, so it has to come back.
+      for (const id of lost) this.#undoOf(id);
       ui.notifications.error(t("Error.Walls"));
     });
   }
@@ -124,13 +126,8 @@ export class PaintStore {
 
   undo(): boolean {
     const entry = this.#undo.pop();
-    if (!entry) return false;
-    const docs = entry.docs.map(reversed);
-    adaptHistory(docs);
-    entry.restore?.();
-    this.docs.change(docs);
-    this.#takeBack(entry);
-    return true;
+    if (entry) this.#takeBack(entry);
+    return !!entry;
   }
 
   redo(): boolean {
@@ -145,18 +142,24 @@ export class PaintStore {
   }
 
   /**
-   * A tile was taken back with Ctrl+Z on Foundry's Tiles layer, which keeps a history of its own. If the tile was
-   * made from a paint layer, bring that back too: to the GM, converting was one step.
+   * A tile or token was taken back with Ctrl+Z on Foundry's own layer, which keeps a history of its own. If it was
+   * made from paint, bring that back too: to the GM, converting was one step.
    */
-  static onUndoTile(scene: Scene.Implementation | null, id: string): void {
+  static onUndo(scene: Scene.Implementation | null, id: string): void {
     const store = this.#stores.get(scene?.id ?? "");
-    const index = store ? store.#undo.findIndex(({ docs }) => docs.some(({ type, after }) => type === "Tile" && after.some((d) => d._id === id))) : -1;
-    if (index < 0) return;
-    const [entry] = store!.#undo.splice(index, 1);
-    store!.#takeBack(entry!);
+    if (store) store.#undoOf(id);
+  }
+
+  #undoOf(id: string): void {
+    const index = this.#undo.findIndex(({ docs }) => docs.some(({ type, after }) => type !== "Wall" && after.some((doc) => doc._id === id)));
+    if (index >= 0) this.#takeBack(this.#undo.splice(index, 1)[0]!);
   }
 
   #takeBack(entry: HistoryEntry): void {
+    const docs = entry.docs.map(reversed);
+    adaptHistory(docs);
+    entry.restore?.();
+    this.docs.change(docs);
     entry.redo = this.#apply(entry.undo);
     this.#redo.push(entry);
     this.onChange();

@@ -83,6 +83,9 @@
           <i class="fa-solid fa-brush" inert></i>
         </button>
       {/if}
+      <button type="button" disabled={!view.picked && !view.area} aria-label={t("Move.token")} data-tooltip={t("Move.token")} onclick={() => painter.showActors()}>
+        <i class="fa-solid fa-circle-user" inert></i>
+      </button>
       <button type="button" disabled={!view.picked && !view.area} aria-label={t("Move.stamp")} data-tooltip={t("Move.stamp")} onclick={() => void painter.saveStamp()}>
         <i class="fa-solid fa-stamp" inert></i>
       </button>

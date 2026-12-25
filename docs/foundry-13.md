@@ -62,3 +62,12 @@ Checked against the client source of 13.351, which every install has in `resourc
 ## PIXI
 - Foundry has PIXI 7.4.3 as a global. Never bundle PIXI.
 - `PIXI.Graphics` can't fill self-crossing outlines properly, and every freehand stroke crosses itself. Canvas 2D can, which is why strokes are drawn there and uploaded as textures.
+
+## Tokens
+
+- `Hooks.call("dropCanvasData", canvas, data, event)` runs before Foundry handles a drop. `data.x` and `data.y` are canvas coordinates. Returning false stops Foundry.
+- Foundry's own steps are in `TokenLayer#_onDropActorData`: permission, `fromDropData`, importing from a compendium, `getTokenDocument`, `_getDropActorPosition`.
+- `width` and `height` are in squares and count for movement and range, so a token gets whole squares. `texture.fit: "contain"` fits the picture into them, and `scaleX`/`scaleY` bring it back to the size it was drawn.
+- The dynamic ring is drawn over the picture, so it is off for these tokens.
+- Pathfinder 2e sets the size and scale from the creature unless `flags.pf2e.linkToActorSize` and `autoscale` are false.
+- A system or module can refuse a document in `preCreateToken`. Then `createEmbeddedDocuments` returns without it and without an error.

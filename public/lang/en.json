@@ -39,6 +39,7 @@
       "erase": "Erase",
       "all": "Select all",
       "lasso": "Box or lasso",
+      "token": "Make it a token",
       "draw": "Draw",
       "size": "Size",
       "straight": "Straight line from the last stroke",
@@ -72,6 +73,7 @@
       "delete": "DELETE",
       "ctrlA": "{mod} + A",
       "again": "Press the shortcut again",
+      "dropActor": "Drop an actor on it",
       "shiftScroll": "SHIFT + Scroll",
       "shiftClick": "SHIFT + Click",
       "altClick": "{alt} + Click",
@@ -109,6 +111,7 @@
       "Selected": "{count} selected",
       "Area": "Area selected",
       "stamp": "Save as a stamp, to use again on any scene",
+      "token": "Make this a token: drag an actor from the sidebar onto it",
       "stencil": "Paint only inside this selection (Q)",
       "duplicate": "Duplicate",
       "remove": "Delete"
@@ -273,17 +276,20 @@
       "WallsThere": "There are walls here already.",
       "Flat": "This layer is already flat.",
       "LargeStamp": "That is too much for one stamp. Flatten the layer first, or select less.",
+      "NothingToToken": "There is nothing to see in this selection.",
+      "NoActor": "You need permission to use this actor and to create tokens.",
       "MergeGM": "One of these layers is only for the GM. Make both the same before merging, or players would see what they shouldn't.",
       "Changed": "Someone changed the layer in the meantime, so it was left as it is."
     },
     "Error": {
-      "Walls": "The walls or tiles could not be changed. Details are in the console (F12).",
+      "Walls": "The walls, tiles or tokens could not be changed. Details are in the console (F12).",
       "Stamp": "The stamps could not be loaded or saved. If the stamp compendium is locked, unlock it in the sidebar. Details are in the console (F12).",
+      "Token": "The token could not be made. Your drawing is still there. Details are in the console (F12).",
       "StampFile": "“{name}” is not a file with stamps.",
       "Save": "Your last changes could not be saved, so the scene was set back to its last saved state. Details are in the console (F12).",
-      "Upload": "The layer could not be uploaded, so it was left as it is."
+      "Upload": "The picture could not be uploaded, so everything was left as it is."
     },
-    "Done": { "Imported": "Stamps added: {count}.", "NoNewStamps": "You already have all the stamps in this file.", "Stamp": "Saved as “{name}”. You find it in the Stamp tool (T).", "Flat": "“{name}” is now a single picture. Undo brings the strokes back.", "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
+    "Done": { "Token": "Your drawing is now the token of “{name}”.", "DropActor": "Drag an actor from the sidebar onto your drawing. It becomes a token of that actor.", "Imported": "Stamps added: {count}.", "NoNewStamps": "You already have all the stamps in this file.", "Stamp": "Saved as “{name}”. You find it in the Stamp tool (T).", "Flat": "“{name}” is now a single picture. Undo brings the strokes back.", "Tile": "“{name}” is now a tile.", "Walls": "Built {count} walls." },
     "Confirm": {
       "Stamp": "Delete “{name}”? This can't be undone. What was already placed with it stays.",
       "WallsTitle": "Build walls",

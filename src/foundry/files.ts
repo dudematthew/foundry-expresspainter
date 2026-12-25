@@ -34,13 +34,16 @@ export async function ensureFolder(folder: Folder): Promise<void> {
   await picker().createDirectory(folder.source as "data", folder.path);
 }
 
-/** Save a picture in the world's own folder, which unlike the module's folder survives updates and moves with the world. */
-export async function saveInWorld(blob: Blob, name: string): Promise<string | null> {
+/**
+ * Save a picture in the world's own folder, which unlike the module's folder survives updates and moves with the world.
+ * @param ending  What tells it from others with the same name. The same ending replaces the file.
+ */
+export async function saveInWorld(blob: Blob, name: string, ending: string | number = Date.now()): Promise<string | null> {
   const extension = extensionOf(blob.type);
   if (!extension) return null;
   const folder = { source: "data", path: `worlds/${game.world.id}/${MODULE_ID}` };
   await ensureFolder(folder);
-  return putFile(folder, `${name.slugify({ strict: true }) || "layer"}-${Date.now()}.${extension}`, blob);
+  return putFile(folder, `${name.slugify({ strict: true }) || "layer"}-${ending}.${extension}`, blob);
 }
 
 /** What is in a file, or null if it can't be read. Asks the server again even if the browser has seen it before. */
@@ -60,3 +63,16 @@ export const asDataUrl = (blob: Blob): Promise<string> =>
     reader.onerror = fail;
     reader.readAsDataURL(blob);
   });
+
+/** A short name for some data. The browser's own way to do this isn't there on plain http, which many games run on. */
+export function fingerprint(text: string): string {
+  let [a, b] = [0xdeadbeef, 0x41c6ce57];
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 2654435761);
+    b = Math.imul(b ^ code, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return [a, b].map((v) => (v >>> 0).toString(16).padStart(8, "0")).join("");
+}

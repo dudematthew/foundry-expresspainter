@@ -21,6 +21,7 @@ import { Draft } from "./draft";
 import { Filler } from "./filler";
 import { LayerView } from "./layer-view";
 import { Letterer } from "./letterer";
+import { droppedActor, portraitOf, tokenOf } from "./tokens";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
 import { PointerInput, type PointerTarget } from "./pointer";
 import { Opener } from "./opener";
@@ -879,6 +880,47 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   async toTile(id: string): Promise<void> {
     this.cancel();
     await layerToTile(this.#store!, id, this.#views.get(id)!.surface);
+  }
+
+  /** An actor was dropped on the map. False if that has nothing to do with what is selected. */
+  dropActor(data: { type?: string; x: number; y: number }, event: DragEvent): boolean {
+    if (data.type !== "Actor" || view.tool !== "move" || this.busy) return false;
+    if (!this.#tool?.covers?.({ x: data.x - this.#origin.x, y: data.y - this.#origin.y })) return false;
+    void this.#toToken(data, { hide: event.altKey, snap: options.snap && !event.shiftKey });
+    return true;
+  }
+
+  async #toToken(data: object, { hide, snap }: { hide: boolean; snap: boolean }): Promise<void> {
+    const store = this.#store!;
+    const layer = store.doc.layers[view.selected ?? ""];
+    const tool = this.#tool!;
+    const before = tool.clip?.();
+    if (!layer || !before?.ops.length || this.#flattening || !this.items.editable()) return;
+    this.#flattening = true;
+    try {
+      const actor = await droppedActor(data);
+      if (!actor) return void ui.notifications.warn(t("Warn.NoActor"));
+      const portrait = await portraitOf(before, layer.opacity, actor.name, this.#box!);
+      if (!portrait) return;
+      const token = await tokenOf(actor, portrait, { hidden: hide || layer.gm || !layer.visible, snap });
+      // All this takes a moment, in which the drawing or the selection may have changed.
+      const isSame = tool === this.#tool && store === this.#store && JSON.stringify(tool.clip?.()) === JSON.stringify(before);
+      if (!isSame) return void ui.notifications.warn(t("Warn.Changed"));
+      tool.remove?.([{ type: "Token", before: [], after: [token] }]);
+      await store.docs.settled;
+      if (store.scene.tokens.has(token._id)) ui.notifications.info(t("Done.Token", { name: String(token.name) }));
+    } catch (error) {
+      console.error(`${MODULE_ID} | Making a token failed`, error);
+      ui.notifications.error(t("Error.Token"));
+    } finally {
+      this.#flattening = false;
+    }
+  }
+
+  /** Show where actors are, for those who look for a button to make a token. */
+  showActors(): void {
+    (ui.actors as unknown as { activate(): void }).activate();
+    ui.notifications.info(t("Done.DropActor"));
   }
 
   async flatten(id: string): Promise<void> {
