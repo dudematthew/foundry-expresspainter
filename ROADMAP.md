@@ -57,8 +57,7 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 
 - [x] Drawing to token: select something you drew and drop an actor from the sidebar on it
 - [x] Scatter brush: trees, pines, bushes, grass, rocks and rubble with random size and rotation
-- [ ] Use less memory: keep only the layer being edited in full
-- [ ] Dungeon brush: corridors and rooms that join up, with walls around the outside only
+- [x] Dungeon tool: corridors and rooms that join up, with walls around the outside only
 
 **A drawn monster is still a monster.** The token comes from the actor, with its name, hit points, vision and everything else. Only its picture and size come from the drawing. The actor itself and its other tokens stay as they are.
 
@@ -66,7 +65,9 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 - Walls follow the same rule as when deleting paint: while *Walls* is on, those inside the selection go too, otherwise they stay. They don't travel with the token. For a ship or a wagon, modules like Token Attacher do that.
 - The picture is a file, and Foundry can't delete files. The same drawing used twice is one file.
 
-## 0.7: Drawing tablets
+## 0.7: Memory and drawing tablets
+
+- [ ] Use less memory: keep only the layer being edited in full
 
 Pen pressure already works for Ink, Pencil and Chalk. Nice to have on top:
 
@@ -94,7 +95,7 @@ Express Painter is made for our own game first, and that runs on version 13. Ver
 ## Known limits
 
 - **Browsers:** tested in Chrome only. Firefox, Safari and touch screens are unknown, and soft edges may be missing in older versions of Safari.
-- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing. Keeping only the layer being edited in full could halve this, see *0.6*.
+- **Memory:** a layer painted from edge to edge takes roughly 200 MB, half of it graphics memory, however few strokes it has. Areas without paint take nothing. Keeping only the layer being edited in full could halve this, see *0.7*.
 - **Scene size:** strokes are saved in the scene, about half a megabyte per 2,000, and Foundry loads every scene when the world starts. *Flatten* solves this for finished layers.
 - **Secrecy:** GM-only layers aren't drawn for players, but their data reaches the players' browsers. Fixing that means storing them somewhere else.
 - **Undo** is forgotten when the page is reloaded.
