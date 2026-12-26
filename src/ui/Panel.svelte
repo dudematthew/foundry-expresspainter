@@ -7,7 +7,7 @@
   import StampPicker from "./StampPicker.svelte";
   import ThingPicker from "./ThingPicker.svelte";
   import WallSwitch from "./WallSwitch.svelte";
-  import { isFreehand, options, scattering, sizeKey, view } from "./state.svelte";
+  import { isFreehand, options, scattering, sizeKey, view, WIDEST } from "./state.svelte";
 
   let { painter }: { painter: Painter } = $props();
 
@@ -22,6 +22,11 @@
   const SELECTS = [
     ["box", "fa-square-dashed"],
     ["lasso", "fa-lasso"],
+  ] as const;
+
+  const DIGS = [
+    ["corridor", "fa-route"],
+    ["room", "fa-square"],
   ] as const;
 
   const OPENINGS = [
@@ -55,7 +60,7 @@
 </script>
 
 <section class="tool">
-  {#if view.stencil && !["move", "stamp", "door", "text"].includes(view.tool)}
+  {#if view.stencil && !["move", "stamp", "door", "text", "dungeon"].includes(view.tool)}
     <div class="stencil" role="status">
       <span>{t("Stencil.On")}</span>
       <button type="button" data-tooltip={t("Stencil.offHint")} onclick={() => painter.toggleStencil()}>{t("Stencil.Off")}</button>
@@ -147,6 +152,16 @@
   {:else if view.tool === "stamp"}
     <StampPicker />
   {:else if view.tool !== "eraser"}
+    {#if view.tool === "dungeon"}
+      <div class="segments" role="radiogroup" aria-label={t("Dungeon.Label")}>
+        {#each DIGS as [kind, icon] (kind)}
+          <button type="button" role="radio" aria-checked={options.dungeon === kind} class={{ on: options.dungeon === kind }}
+            data-tooltip={t(`Dungeon.${kind}Hint`)} onclick={() => (options.dungeon = kind)}>
+            <i class="fa-solid {icon}" inert></i><span>{t(`Dungeon.${kind}`)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
     {#if hasFill}
       <div class="segments">
         {#each WELLS as [kind, flag] (kind)}
@@ -172,6 +187,9 @@
     {:else if isFreehand()}
       <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" />
     {:else}
+      {#if view.tool === "dungeon" && options.dungeon === "corridor"}
+        <Slider label={t("Dungeon.width")} bind:value={options.corridor} min={1} max={WIDEST} unit="sq" />
+      {/if}
       <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" />
     {/if}
     {#if scatter}
@@ -181,7 +199,7 @@
     {#if view.tool !== "eraser" && view.tool !== "fill" && view.tool !== "text"}
       <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
     {/if}
-    {#if view.tool !== "fill" && view.tool !== "text" && !scatter}
+    {#if view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon" && !scatter}
       <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
     {/if}
     {#if (isFreehand() && !scatter) || view.tool === "free"}
@@ -189,7 +207,7 @@
     {/if}
   {/if}
 
-  {#if !isFreehand() && view.tool !== "free" && view.tool !== "fill" && view.tool !== "text"}
+  {#if !isFreehand() && view.tool !== "free" && view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon"}
     <div class="checks">
       <label data-tooltip={t("Option.snapHint")}><input type="checkbox" bind:checked={options.snap} />{t("Option.snap")}</label>
       {#if view.tool === "move"}

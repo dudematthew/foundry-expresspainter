@@ -4,7 +4,7 @@ import type { Thing } from "../core/scatter";
 import type { BrushKind, Paint } from "../core/types";
 import type { Opening, WallType } from "../foundry/wall-types";
 
-export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "fill" | "text" | "door" | "stamp";
+export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "dungeon" | "fill" | "text" | "door" | "stamp";
 
 /** What has a size of its own. */
 export type SizeKey = Exclude<BrushKind, "scatter"> | Thing | "eraser";
@@ -35,6 +35,9 @@ export interface ToolOptions {
   opacity: number;
   soft: number;
   smooth: number;
+  /** What the dungeon tool digs, and how wide corridors are, in squares. */
+  dungeon: "corridor" | "room";
+  corridor: number;
   /** How the Select tool draws a selection. */
   select: "box" | "lasso";
   /** Select whole strokes and shapes instead of the paint in an area. */
@@ -83,6 +86,8 @@ export const DEFAULTS: ToolOptions = {
   opacity: 1,
   soft: 0,
   smooth: 0.5,
+  dungeon: "corridor",
+  corridor: 1,
   select: "box",
   whole: false,
   snap: true,
@@ -98,6 +103,9 @@ export const DEFAULTS: ToolOptions = {
   closedStamps: [],
   images: [],
 };
+
+/** The widest corridor, in squares. */
+export const WIDEST = 4;
 
 export const options: ToolOptions = $state(structuredClone(DEFAULTS));
 
@@ -143,7 +151,8 @@ export function stepSize(direction: number): void {
     return Math.min(600, Math.max(1, Math.abs(next - v) < 1 ? v + Math.sign(direction) : Math.round(next)));
   };
   if (["move", "stamp", "door", "fill"].includes(view.tool)) return;
-  if (view.tool === "text") options.textSize = Math.max(6, step(options.textSize));
+  if (view.tool === "dungeon" && options.dungeon === "corridor") options.corridor = Math.min(WIDEST, Math.max(1, options.corridor + Math.sign(direction)));
+  else if (view.tool === "text") options.textSize = Math.max(6, step(options.textSize));
   else if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);
   else options.lineWidth = step(options.lineWidth);
 }

@@ -1,8 +1,8 @@
 import { apply, type Matrix } from "./placement";
 import { isPicture } from "./materials";
 import { halfWidth, isErase, isFrame, isScatter, isText, type PreparedOp } from "./prepare";
-import { boundsOf, inPolygon, pad, segmentHits } from "./rect";
-import type { Point } from "./types";
+import { boundsOf, inPolygon, isDeepIn, isIn, pad, segmentHits } from "./rect";
+import type { Point, Rect } from "./types";
 import type { Segment } from "./walls";
 
 /**
@@ -362,6 +362,29 @@ export function distanceOn({ links }: Chain, p: Point): number {
   return best;
 }
 
+/**
+ * The way across an opening: a straight line through a point from one wall to another, if it isn't too long.
+ * Null if there is a wall along that line already.
+ */
+export function gapAt(walls: Iterable<Wall>, p: Point, upright: boolean, widest: number): Segment | null {
+  const [along, across] = upright ? (["y", "x"] as const) : (["x", "y"] as const);
+  let [low, high] = [-Infinity, Infinity];
+  for (const { c } of walls) {
+    const [a, b] = [at(c, 0), at(c, 1)];
+    // Ends count too, since the walls beside an opening often stop right there.
+    if (Math.min(a[across], b[across]) > p[across] + RIM || Math.max(a[across], b[across]) < p[across] - RIM) continue;
+    const run = b[across] - a[across];
+    const hits = Math.abs(run) > RIM * 2 ? [a[along] + (b[along] - a[along]) * Math.min(1, Math.max(0, (p[across] - a[across]) / run))] : [a[along], b[along]];
+    if (hits.length === 2 && Math.min(...hits) < p[along] && Math.max(...hits) > p[along]) return null;
+    for (const hit of hits) {
+      if (hit <= p[along]) low = Math.max(low, hit);
+      if (hit >= p[along]) high = Math.min(high, hit);
+    }
+  }
+  if (!(high - low <= widest && high - low > SHORTEST * 2)) return null;
+  return whole(upright ? [p.x, low, p.x, high] : [low, p.y, high, p.y]);
+}
+
 /** Replace a stretch of a chain by one straight wall with other properties. */
 export function openWall(chain: Chain, from: number, to: number, look: Record<string, unknown>, newId: () => string): { before: Wall[]; after: Wall[]; opening: Wall } | null {
   if (to - from < SHORTEST) return null;
@@ -383,3 +406,52 @@ export function openWall(chain: Chain, from: number, to: number, look: Record<st
   const opening: Wall = { ...(kept ?? before[0]!), ...look, _id: kept?._id ?? newId(), c: whole([a.x, a.y, b.x, b.y]) };
   return { before, after: [...after, opening], opening };
 }
+
+/* ----------------------------------------- Floors ----------------------------------------- */
+
+/**
+ * Make walls fit a floor that has changed: those in the changed area go, except along its new edges.
+ * Doors stay in one piece. One that a corridor was led to is where it belongs, but one that ends up in the middle of
+ * a room leads nowhere, and neither does one to a place that was filled in.
+ */
+export function clearFloor(
+  walls: Iterable<Wall>, area: readonly Rect[], { after, others }: { after: readonly Segment[]; others: readonly Segment[] }, filled: boolean, isOpening: (wall: Wall) => boolean, newId: () => string,
+): CutWalls {
+  const result: CutWalls = { before: [], left: [], taken: [] };
+  const edges = [...after, ...others];
+  const places = measured(area.map(({ x, y, w, h }) => ({ outline: [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }] })));
+  for (const wall of walls) {
+    const parts = partsInAny(wall.c, places);
+    if (!parts.length) continue;
+    if (isOpening(wall)) {
+      const middle = at(wall.c, 0.5);
+      if (!(filled ? isIn(middle, area, RIM) && nearestOf(others, middle) > RIM : isDeepIn(middle, area))) continue;
+      result.before.push(wall);
+      result.taken.push(wall);
+      continue;
+    }
+    const length = lengthOf(wall.c);
+    const along = edges.flatMap((edge): Interval[] => {
+      const slant = Math.abs((wall.c[2] - wall.c[0]) * (edge[3] - edge[1]) - (wall.c[3] - wall.c[1]) * (edge[2] - edge[0])) / (length * lengthOf(edge) || 1);
+      const part = slant < 0.05 ? partInCapsule(wall.c, at(edge, 0), at(edge, 1), RIM) : null;
+      // Not around the end of the edge, where only its corner is close.
+      const inset = RIM / length;
+      return part ? [[part[0] > 0 ? part[0] + inset : 0, part[1] < 1 ? part[1] - inset : 1]] : [];
+    });
+    const kept = tidyParts([...rest(parts), ...along.filter(([from, to]) => to > from)], length);
+    const gone = rest(kept);
+    if (!gone.length) continue;
+    result.before.push(wall);
+    kept.forEach((part, i) => result.left.push({ ...wall, _id: i ? newId() : wall._id, c: piece(wall.c, part) }));
+    for (const part of gone) result.taken.push({ ...wall, _id: newId(), c: piece(wall.c, part) });
+  }
+  return result;
+}
+
+/** How far a point is from the nearest of some edges. */
+export const nearestOf = (edges: readonly Segment[], p: Point): number =>
+  Math.min(...edges.map((edge) => distanceTo(p, [at(edge, 0), at(edge, 1)], false)));
+
+/** The parts of some edges that aren't along others. */
+export const edgesWithout = (edges: readonly Segment[], others: readonly Segment[]): Segment[] =>
+  withoutDoubles(edges, others.map((c) => ({ _id: "", c })));

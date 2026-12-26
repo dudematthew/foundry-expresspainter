@@ -33,6 +33,20 @@ export interface Easel {
   readonly openings: Openings;
   readonly filling: Filling;
   readonly letters: Lettering;
+  readonly digging: Digging;
+}
+
+/** Rooms and corridors. */
+export interface Digging {
+  readonly grid: { x: number; y: number; size: number };
+  /** Get ready to dig on the selected layer, or to fill in what is there. False if that isn't possible. */
+  begin(filled: boolean): boolean;
+  /** Show this area joined to the floors that it touches. */
+  show(area: readonly Rect[]): void;
+  /** Draw a dashed line around an area, or none. */
+  mark(area: readonly Rect[] | null): void;
+  commit(): void;
+  discard(): void;
 }
 
 /** The paint bucket. */

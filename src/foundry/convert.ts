@@ -164,16 +164,16 @@ export async function layerToWalls(
     });
     if (!go) return;
   }
-  const after = newWalls(store, walls);
+  const after = newWalls(walls, store.docs.walls.values());
   if (!after.length) return void ui.notifications.info(t("Warn.WallsThere"));
   store.commit([], [{ type: "Wall", before: [], after }]);
   ui.notifications.info(t("Done.Walls", { count: String(after.length) }));
 }
 
 /** Walls of the chosen kind, leaving out where there are some already. */
-export function newWalls(store: PaintStore, segments: Segment[]): Wall[] {
+export function newWalls(segments: Segment[], walls: Iterable<Wall>): Wall[] {
   const look = lookOfType(options.wallType);
-  return withoutDoubles(segments, store.docs.walls.values(), canvas.dimensions!.size * SIDE_BY_SIDE).map((c) => ({ _id: foundry.utils.randomID(), c, ...look }));
+  return withoutDoubles(segments, walls, canvas.dimensions!.size * SIDE_BY_SIDE).map((c) => ({ _id: foundry.utils.randomID(), c, ...look }));
 }
 
 async function upload(picture: HTMLCanvasElement, name: string): Promise<string | null> {

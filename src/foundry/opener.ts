@@ -1,8 +1,9 @@
-import { chainOf, distanceOn, openWall, pointOn, wallAt, type Chain, type Wall } from "../core/wallcut";
+import { chainOf, distanceOn, gapAt, openWall, pointOn, wallAt, type Chain, type Wall } from "../core/wallcut";
 import { encodePoints } from "../core/codec";
 import { DELETE, setOp, type Patch } from "../core/patch";
 import { inPolygon } from "../core/rect";
 import type { Op, Point } from "../core/types";
+import type { Segment } from "../core/walls";
 import type { Openings } from "../tools/tool";
 import { options } from "../ui/state.svelte";
 import type { ArrangerHost } from "./arranger";
@@ -13,6 +14,8 @@ const REACH = 14;
 /** How thick doors and windows are drawn, in grid squares. */
 const DOOR = 0.2;
 const WINDOW = 0.14;
+/** The widest opening that a door can close, in grid squares. Anything wider is a room. */
+const WIDEST_GAP = 2.1;
 
 interface Spot {
   chain: Chain;
@@ -30,12 +33,11 @@ export class Opener implements Openings {
 
   show(start: Point | null, at: Point, free: boolean): boolean {
     const spot = this.#find(start, at, free);
-    if (spot) {
-      const [a, b] = [pointOn(spot.chain, spot.from), pointOn(spot.chain, spot.to)];
-      this.host.walls.mark([a.x, a.y, b.x, b.y]);
-    } else this.hide();
-    this.host.setCursor(spot ? "pointer" : "crosshair");
-    return !!spot;
+    const [a, b] = spot ? [pointOn(spot.chain, spot.from), pointOn(spot.chain, spot.to)] : [];
+    const place = a && b ? ([a.x, a.y, b.x, b.y] as Segment) : this.#gap(start ?? at, free);
+    this.host.walls.mark(place);
+    this.host.setCursor(place ? "pointer" : "crosshair");
+    return !!place;
   }
 
   hide(): void {
@@ -46,7 +48,12 @@ export class Opener implements Openings {
     const spot = this.#find(start, at, free);
     const { store } = this.host;
     const kind = options.opening;
-    const done = spot && openWall(spot.chain, spot.from, spot.to, lookOfType(kind), () => foundry.utils.randomID());
+    const newId = () => foundry.utils.randomID();
+    const gap = spot ? null : this.#gap(start ?? at, free);
+    const opening = gap && { _id: newId(), c: gap, ...lookOfType(kind) };
+    const done = spot
+      ? openWall(spot.chain, spot.from, spot.to, lookOfType(kind), newId)
+      : opening && { before: [], after: [opening], opening };
     if (!store || !done) return;
     const [x1, y1, x2, y2] = done.opening.c;
     const [a, b] = [{ x: x1, y: y1 }, { x: x2, y: y2 }];
@@ -75,6 +82,21 @@ export class Opener implements Openings {
             .filter(([, op]) => op.k === "shape" && op.opening && inPolygon({ x: op.dx ?? 0, y: op.dy ?? 0 }, place))
             .map(([id]): Patch => ({ path: ["ops", layer, id], value: DELETE })),
     );
+  }
+
+  /** The opening between two walls at a point, such as where a corridor leaves a room. On the grid if there is one. */
+  #gap(at: Point, free: boolean): Segment | null {
+    const walls = [...(this.host.store?.docs.walls.values() ?? [])];
+    const { size } = canvas.dimensions!;
+    const corner = this.host.snap(at);
+    const snapped = !free && options.snap && canvas.grid!.isSquare;
+    const gaps = [true, false].flatMap((upright) => {
+      const line = snapped ? (upright ? { x: corner.x, y: at.y } : { x: at.x, y: corner.y }) : at;
+      const gap = gapAt(walls, line, upright, size * WIDEST_GAP);
+      const far = Math.abs(line.x - at.x) + Math.abs(line.y - at.y);
+      return gap ? [{ gap, rank: snapped ? far : Math.hypot(gap[2] - gap[0], gap[3] - gap[1]) }] : [];
+    });
+    return gaps.sort((a, b) => a.rank - b.rank)[0]?.gap ?? null;
   }
 
   #find(start: Point | null, at: Point, free: boolean): Spot | null {

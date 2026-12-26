@@ -23,7 +23,8 @@ export interface Rect {
 export type Paint = string;
 
 export type BrushKind = "pencil" | "ink" | "marker" | "chalk" | "scatter";
-export type ShapeKind = "line" | "rect" | "ellipse" | "polygon" | "free";
+/** `rooms` is any number of rectangles that are one floor, see rooms.ts. */
+export type ShapeKind = "line" | "rect" | "ellipse" | "polygon" | "free" | "rooms";
 
 interface BaseOp {
   /** Paint order within the layer. */

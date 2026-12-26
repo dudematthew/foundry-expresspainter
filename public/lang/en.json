@@ -10,6 +10,7 @@
       "ellipse": "Ellipse",
       "polygon": "Polygon",
       "free": "Freeform Area",
+      "dungeon": "Dungeon",
       "fill": "Fill",
       "text": "Text",
       "door": "Doors and windows",
@@ -26,9 +27,10 @@
       "ellipse": "Alt makes a circle. Shift ignores the grid.",
       "polygon": "Click each corner. Double-click or Enter closes the shape, and Ctrl+Z takes back a corner.",
       "free": "Trace the outline in one go. It closes by itself.",
+      "dungeon": "Drag from square to square. Floors that look the same join up, and with Walls on, only the outside gets walls. Alt+drag fills in again.",
       "fill": "Click inside an outline, on a floor or on the open map. It goes under the lines, and stops at small gaps and doorways.",
       "text": "Click the map and type. Enter finishes, Shift+Enter starts a new line. Click a text to change it.",
-      "door": "Point at a wall and click, or drag along it for another width. Works on any wall in the scene. Shift ignores the grid.",
+      "door": "Point at a wall and click, or drag along it for another width. Between two walls, as in a corridor, it closes the gap. Shift ignores the grid.",
       "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid. Escape puts it away."
     },
     "Help": {
@@ -57,6 +59,10 @@
       "turnStamp": "Turn",
       "put": "Put into a wall, one square wide",
       "wide": "Choose the width",
+      "dig": "Dig a corridor or a room",
+      "fillIn": "Fill in again",
+      "roomOr": "Corridor or room",
+      "corridor": "Width of corridors",
       "fill": "Fill an area",
       "write": "Write",
       "change": "Change a text",
@@ -101,6 +107,14 @@
       "chalkHint": "Rough, dusty line",
       "scatter": "Scatter",
       "scatterHint": "Trees, rocks and more, each one a little different"
+    },
+    "Dungeon": {
+      "Label": "What to dig",
+      "corridor": "Corridor",
+      "corridorHint": "Follows your pointer from square to square. U switches to rooms",
+      "room": "Room",
+      "roomHint": "Drag from one corner to the other. U switches to corridors",
+      "width": "Width"
     },
     "Thing": {
       "Label": "What to scatter",

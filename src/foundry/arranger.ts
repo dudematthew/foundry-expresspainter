@@ -46,6 +46,10 @@ export interface ArrangerHost {
   /** Redraw the layers, leaving out what `absent` returns. */
   redraw(): void;
   setCursor(cursor: string): void;
+  /** A layer as it is saved, whatever is shown of it right now. */
+  prepared(layer: string): readonly PreparedOp[];
+  /** Draw a dashed line around something. */
+  markOut(outline: Point[] | null): void;
   snap(point: Point, halves?: boolean): Point;
   magnet(point: Point): Point;
   readonly walls: WallView;

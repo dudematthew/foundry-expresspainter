@@ -1,5 +1,6 @@
 import { getStroke, getStrokePoints } from "perfect-freehand";
 import { decodePoints } from "./codec";
+import { outlinesOf, ringThrough } from "./lattice";
 import { placementOf, rectToLocal, toWorld, type Placement } from "./placement";
 import { LARGEST, outlineAt, scatteredAt } from "./scatter";
 import { boundsOf, inPolygon, intersects, overlap, pad, segmentHits } from "./rect";
@@ -17,6 +18,8 @@ export interface PreparedOp extends Placement {
   /** The same where it was drawn, before it was moved or turned. */
   local: Point[];
   closed: boolean;
+  /** Where it was drawn too, if its outline is more than one line. The spine then goes through all of them. */
+  outlines?: Point[][];
   /** How far paint reaches from the spine. */
   reach: number;
   /** Everything this op can touch. */
@@ -35,7 +38,7 @@ export interface PreparedOp extends Placement {
 }
 
 /** An op's own geometry, before it is put where it belongs. */
-type Drawn = Pick<PreparedOp, "local" | "closed" | "reach" | "blur" | "render" | "lineWidth" | "path">;
+type Drawn = Pick<PreparedOp, "local" | "closed" | "outlines" | "reach" | "blur" | "render" | "lineWidth" | "path">;
 
 /** perfect-freehand settings per brush. `thinning` is how much speed or pressure changes the width. */
 const FEEL: Record<Exclude<BrushKind, "marker" | "scatter">, { thinning: number; taper: number; simulated: number }> = {
@@ -129,6 +132,7 @@ function prepareShape(op: ShapeOp, points: Point[]): Drawn {
   const closed = op.shape !== "line";
   let local = points;
   let trace: (path: Path2D) => void;
+  let outlines: Point[][] | undefined;
   const a = points[0] ?? { x: 0, y: 0 };
   const b = points[1] ?? a;
   switch (op.shape) {
@@ -149,6 +153,18 @@ function prepareShape(op: ShapeOp, points: Point[]): Drawn {
       trace = (path) => path.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
       break;
     }
+    case "rooms": {
+      const corners = points.filter((_, i) => i % 2);
+      const rings = (outlines = outlinesOf(corners.map((q, i) => boundsOf([points[i * 2]!, q]))));
+      local = rings.length ? ringThrough(rings) : [a];
+      trace = (path) => {
+        for (const ring of rings) {
+          ring.forEach((p, i) => path[i ? "lineTo" : "moveTo"](p.x, p.y));
+          path.closePath();
+        }
+      };
+      break;
+    }
     case "free":
       trace = (path) => traceClosed(path, points);
       break;
@@ -165,7 +181,7 @@ function prepareShape(op: ShapeOp, points: Point[]): Drawn {
     trace(made);
     return made;
   });
-  return { local, closed, reach, blur, render: "fill", lineWidth: op.width, path };
+  return { local, closed, ...(outlines && { outlines }), reach, blur, render: "fill", lineWidth: op.width, path };
 }
 
 /** Could this op leave paint inside the rectangle? Precise enough that a long diagonal doesn't claim the whole map. */

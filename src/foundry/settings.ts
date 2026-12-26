@@ -58,6 +58,8 @@ export function registerKeybindings(): void {
       () => {
         // Pressing V again switches between box and lasso.
         if (tool === "move" && view.tool === "move") options.select = options.select === "box" ? "lasso" : "box";
+        // And U again between corridors and rooms.
+        else if (tool === "dungeon" && view.tool === "dungeon") options.dungeon = options.dungeon === "corridor" ? "room" : "corridor";
         else void ui.controls.activate({ control: LAYER_NAME, tool });
       },
       { name: key(`Tool.${tool}`) },

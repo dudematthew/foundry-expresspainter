@@ -86,7 +86,7 @@ export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box:
     paint(ctx, prepared, box.style(op.paint, op.brush), prepared.render, pixels);
   } else {
     if (op.fill && prepared.closed) paint(ctx, prepared, box.style(op.fill, undefined, boundsOf(prepared.local)), "fill", pixels);
-    if (op.shape === "rect" || op.shape === "polygon") ctx.lineJoin = "miter";
+    if (op.shape === "rect" || op.shape === "polygon" || op.shape === "rooms") ctx.lineJoin = "miter";
     if (op.line) paint(ctx, prepared, box.style(op.line), "stroke", pixels);
   }
   ctx.restore();

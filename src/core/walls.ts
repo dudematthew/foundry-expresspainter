@@ -2,6 +2,7 @@ import { contours } from "d3-contour";
 import simplify from "simplify-js";
 import { isCut } from "./arrange";
 import { isPicture } from "./materials";
+import { toWorld } from "./placement";
 import { isErase, isScatter, isText, type PreparedOp } from "./prepare";
 import type { Point, Rect } from "./types";
 
@@ -48,8 +49,8 @@ export function wallsAlongLines(ops: readonly PreparedOp[], mask: PaintProbe, to
   for (const item of ops) {
     const { op, spine, closed } = item;
     if (isErase(op) || isText(op) || isScatter(op) || spine.length < 2 || (op.k === "shape" && isPicture(op.fill))) continue;
-    const line = simplify(closed ? [...spine, spine[0]!] : spine, tolerance, true);
-    for (let i = 1; i < line.length; i++) {
+    const outlines = item.outlines?.map((ring) => ring.map((p) => toWorld(p, item))) ?? [spine];
+    for (const line of outlines.map((ring) => simplify(closed ? [...ring, ring[0]!] : ring, tolerance, true))) for (let i = 1; i < line.length; i++) {
       const a = line[i - 1]!;
       const b = line[i]!;
       const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));

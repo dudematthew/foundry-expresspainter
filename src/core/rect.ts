@@ -64,3 +64,12 @@ export function segmentHits(a: Point, b: Point, r: Rect): boolean {
   }
   return true;
 }
+
+/** Is a point in one of these, or at most this far outside? */
+export const isIn = (p: Point, rects: readonly Rect[], slack = 0): boolean =>
+  rects.some(({ x, y, w, h }) => p.x >= x - slack && p.y >= y - slack && p.x <= x + w + slack && p.y <= y + h + slack);
+
+/** Is a point inside and not near the edge? */
+export function isDeepIn(p: Point, rects: readonly Rect[], rim = 3): boolean {
+  return [[0, 0], [rim, 0], [-rim, 0], [0, rim], [0, -rim]].every(([x, y]) => isIn({ x: p.x + x!, y: p.y + y! }, rects));
+}

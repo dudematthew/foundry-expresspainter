@@ -26,6 +26,7 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 | Shift+W | See the walls and work on them, or not |
 | B, E | Brush, eraser |
 | L, R, O, P, F | Line, rectangle, ellipse, polygon, freeform area |
+| U | Dungeon: corridors and rooms. U again switches between them |
 | K | Fill, the paint bucket |
 | X | Text |
 | Q | Paint only inside the selection, or everywhere again |
@@ -61,6 +62,10 @@ A floor that is resized shows more floor instead of bigger slabs, and its outlin
 
 Pasting also works in another scene. With a different grid there, things are scaled to cover as many squares as before. What you copied is kept until you reload the page.
 
+**Dungeons.** Press U and drag. A corridor follows your pointer from square to square, and a room goes from one corner to the other. Wherever they touch, they become one floor, with the outline and the walls around the outside only. Alt+drag fills squares in again, for a pillar or a dead end.
+
+Floors join if they have the same fill and outline. That includes rooms from the rectangle tool, and rooms you have moved. Those that look different stay apart, with a line and a wall in between. A door you had already put into a wall stays when you lead a corridor to it.
+
 **Filling.** Press K and click: the inside of an outline, a floor between two lines, or the open map. The fill goes under the lines around it. Outlines you draw by hand don't have to close, and if the fill would run out through a doorway, it stops there. What counts is what you see, so lines on other layers stop it too, and so do walls while *Walls* is on. Clicking a floor with another texture replaces it.
 
 **Scattering.** *Scatter* is one of the brushes: trees, pines, bushes, grass, rocks or rubble, each with its own size, shape and rotation. Click for a single one, or drag for many. *Spread* is how far from the pointer they land and *Density* how close together. Going over the same spot again fills the gaps and then stops. Any color or texture works, and every kind remembers its own. The bucket paints the ground under them.
@@ -95,7 +100,7 @@ Updating the module doesn't touch them, but uninstalling it deletes them, as Fou
 
 They are ordinary Foundry walls, and nothing links them to the paint. So this works just as well on walls you drew by hand, and in the Walls controls you can change anything about them. The brush never builds walls, or every bit of grass would block the view. Walls don't belong to a layer either: if walls are left behind when you move paint or delete a layer, the panel tells you and offers to deal with them. Players never see the lines.
 
-**Doors and windows.** Press G and click a wall. The opening is one square wide, or as wide as you drag. Clicking a door or window again changes it to what is chosen in the panel, and *Wall* closes it. For locks, sounds and the like, double-click the door in the Walls controls.
+**Doors and windows.** Press G and click a wall. The opening is one square wide, or as wide as you drag. Between two walls, as in a corridor or where it leaves a room, the door closes the gap. Clicking a door or window again changes it to what is chosen in the panel, and *Wall* closes it. For locks, sounds and the like, double-click the door in the Walls controls.
 
 **Undo.** As everywhere in Foundry, Ctrl+Z belongs to the tool you are in. While painting it undoes what you painted, along with the walls that went with it. What you did in the Walls controls is undone there, also after the room was moved. Only a wall that painting has cut or deleted can't be undone there until you undo the cut.
 

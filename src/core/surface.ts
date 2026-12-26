@@ -3,6 +3,7 @@ import { isErase, isFrame, paintsOf, touches, type PreparedOp } from "./prepare"
 import { rectToLocal } from "./placement";
 import { drawOp } from "./rasterize";
 import { intersects, overlap, pad, union } from "./rect";
+import { changedArea } from "./rooms";
 import type { Paint, Rect } from "./types";
 
 /** Canvas size of a chunk, and the rim it shares with its neighbours so that scaled sampling shows no seams. */
@@ -90,7 +91,13 @@ export class Surface {
       return;
     }
     const dirty = new Set(leftovers);
-    for (const op of [...gone, ...added]) for (const chunk of this.#chunksFor(op)) dirty.add(chunk);
+    // A floor that grew by a square is still the same everywhere else.
+    const grown = new Map(added.map((op) => [op.id, op]));
+    const areas = new Map(gone.flatMap((op) => {
+      const area = grown.has(op.id) && changedArea(op, grown.get(op.id)!);
+      return area ? [[op.id, area] as const] : [];
+    }));
+    for (const op of [...gone, ...added]) for (const chunk of this.#chunksFor(op, areas.get(op.id))) dirty.add(chunk);
     for (const chunk of dirty) this.#repaint(chunk);
   }
 

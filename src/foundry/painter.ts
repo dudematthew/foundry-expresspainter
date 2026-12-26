@@ -2,7 +2,8 @@ import { confine, frameOf, runsInside } from "../core/area";
 import { encodePoints } from "../core/codec";
 import { hexOf, isPicture, PaintBox, scratchContext } from "../core/materials";
 import { applyPatches, DELETE, dropLayer, dropOps, setField, setLayer, setOp, type Patch } from "../core/patch";
-import { isErase, paintsOf, prepareOp } from "../core/prepare";
+import { isErase, paintsOf, prepareOp, sameOp, type PreparedOp } from "../core/prepare";
+import { byOrder } from "../core/surface";
 import { pad } from "../core/rect";
 import { tidy } from "../core/tidy";
 import type { Well } from "../core/recolor";
@@ -17,6 +18,7 @@ import { isFreehand, options, scattering, sizeKey, stepSize, view, type ToolName
 import { Arranger, type ArrangerHost } from "./arranger";
 import { LAYER_NAME, MODULE_ID, t } from "./constants";
 import { flattenLayer, layerToTile, layerToWalls, mergeLayers, newWalls } from "./convert";
+import { Digger } from "./digger";
 import { Draft } from "./draft";
 import { Filler } from "./filler";
 import { LayerView } from "./layer-view";
@@ -60,6 +62,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly stamp = new Stamper(this);
   readonly walls = new WallView(() => (this.#seesWalls ? this.#store!.docs.walls.values() : []), () => this.zoom);
   readonly openings = new Opener(this, (point, reach) => this.items.pick(point, reach)?.layer ?? null);
+  readonly digging = new Digger(this);
   readonly filling = new Filler(this, () => this.#box, () => this.#stencil);
   readonly letters = new Letterer(this, (point) => this.items.pick(point, 4 / this.zoom));
   readonly #views = new Map<string, LayerView>();
@@ -202,7 +205,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     if (!this.#store || this.#closing) return;
     const { doc, canUndo, canRedo } = this.#store;
     // Work in progress on a layer that is gone, hidden or locked by now has nowhere to go.
-    const working = this.#draft?.layer ?? this.items.layer;
+    const working = this.#draft?.layer ?? this.items.layer ?? this.digging.layer;
     const target = working ? doc.layers[working] : null;
     if (working && (!this.#mayShow(target) || !target?.visible || target.locked)) this.cancel();
     const foreground = canvas.scene!.foregroundElevation as number;
@@ -220,7 +223,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       // A layer that was just flattened keeps its strokes until the picture has arrived.
       const waiting = Object.values(ops).flatMap(paintsOf).filter((p) => isPicture(p) && !this.#box!.isSettled(p)).length > 0;
       this.#waiting ||= waiting;
-      layerView.sync(meta, waiting ? null : this.letters.shown(id, this.items.shown(id, ops)), foreground);
+      layerView.sync(meta, waiting ? null : this.digging.shown(id, this.letters.shown(id, this.items.shown(id, ops))), foreground);
     }
     if (!game.user.isGM) return;
     const stack = buildStack(doc.layers);
@@ -250,6 +253,22 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   redraw(): void {
     this.#sync();
+  }
+
+  prepared(layer: string): readonly PreparedOp[] {
+    const saved = this.#store?.doc.ops[layer] ?? {};
+    const drawn = new Map(this.#views.get(layer)?.surface.ops.map((item) => [item.id, item]));
+    // Most of it is on screen just as it is saved, and needn't be worked out again.
+    return Object.entries(saved)
+      .map(([id, op]) => {
+        const item = drawn.get(id);
+        return item && sameOp(item.op, op) ? item : prepareOp(id, op);
+      })
+      .sort(byOrder);
+  }
+
+  markOut(outline: Point[] | null): void {
+    this.items.mark(null, outline ?? undefined);
   }
 
   setCursor(cursor: string): void {
@@ -546,7 +565,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     if (image && !options.images.includes(image)) options.images.push(image);
     if (view.tool === "move" && this.#tool?.recolor?.(view.look?.fillable ? view.well : "line", paint)) return;
     if (view.tool === "eraser") void ui.controls.activate({ control: LAYER_NAME, tool: "brush" });
-    const shape = view.tool === "rect" || view.tool === "ellipse" || view.tool === "polygon" || view.tool === "free";
+    const shape = view.tool === "rect" || view.tool === "ellipse" || view.tool === "polygon" || view.tool === "free" || view.tool === "dungeon";
     if (view.tool === "text") options.textPaint = paint;
     else if (view.tool === "fill" || (shape && view.well === "fill")) Object.assign(options, { fill: paint, fillOn: true });
     else if (scattering()) scattering()!.paint = paint;
@@ -673,7 +692,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     }
     if (isEraser(draftOp)) return this.#commitErasing(draft, store, op, this.#cutBy(draftOp, points));
     const segments = options.walls && op.k === "shape" ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
-    const after = newWalls(store, segments);
+    const after = newWalls(segments, store.docs.walls.values());
     store.commit([setOp(draft.layer, draft.id, op)], after.length ? [{ type: "Wall", before: [], after }] : []);
   }
 

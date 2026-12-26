@@ -1,6 +1,7 @@
 import type { ToolName } from "../ui/state.svelte";
 import { AreaTool } from "./area";
 import { DoorTool } from "./door";
+import { DungeonTool } from "./dungeon";
 import { FillTool } from "./fill";
 import { FreehandTool } from "./freehand";
 import { MoveTool } from "./move";
@@ -29,6 +30,7 @@ export const TOOLS: Record<ToolName, ToolEntry> = {
   ellipse: { icon: "fa-solid fa-circle", key: "KeyO", create: (easel) => new DragShapeTool(easel, "ellipse") },
   polygon: { icon: "fa-solid fa-draw-polygon", key: "KeyP", create: (easel) => new PolygonTool(easel) },
   free: { icon: "fa-solid fa-lasso", key: "KeyF", create: (easel) => new FreeShapeTool(easel) },
+  dungeon: { icon: "fa-solid fa-dungeon", key: "KeyU", create: (easel) => new DungeonTool(easel) },
   fill: { icon: "fa-solid fa-fill-drip", key: "KeyK", create: (easel) => new FillTool(easel) },
   text: { icon: "fa-solid fa-font", key: "KeyX", create: (easel) => new TextTool(easel) },
   door: { icon: "fa-solid fa-door-open", key: "KeyG", create: (easel) => new DoorTool(easel) },
