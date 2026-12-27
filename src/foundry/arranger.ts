@@ -10,6 +10,7 @@ import { hexOf, isPicture } from "../core/materials";
 import { DELETE, setOp, type Patch } from "../core/patch";
 import { apply, chained, IDENTITY, rotation, turn, stretching, translation, type Matrix } from "../core/placement";
 import { isErase, prepareOp, sameOp, type PreparedOp } from "../core/prepare";
+import { NOWHERE, originalOf, periodOf, travelled } from "../core/ground";
 import { boundsOf, overlap } from "../core/rect";
 import { lookOf, painting, type Well } from "../core/recolor";
 import { buildStack } from "../core/stack";
@@ -36,6 +37,10 @@ export interface ArrangerHost {
   readonly store: PaintStore | null;
   readonly limits: Rect;
   readonly zoom: number;
+  /** The map without the empty space around it. */
+  readonly map: Rect;
+  /** Is one of our tools in hand? */
+  readonly active: boolean;
   /** The selected layer, or null after telling the GM why it can't be changed. */
   editable(): LayerMeta | null;
   /** The same, but makes a layer if there is none yet. */
@@ -173,8 +178,8 @@ export class Arranger implements Items {
   #topmost(point: Point, reach: number, locked: boolean): { layer: string; item: PreparedOp } | null {
     for (const row of buildStack(this.host.store?.doc.layers ?? {})) {
       if (row.kind === "fixed" || (row.meta.locked && !locked) || !row.meta.visible) continue;
-      const item = topmostAt(this.host.viewOf(row.id)?.surface.ops ?? [], point, reach);
-      if (item) return { layer: row.id, item };
+      const item = topmostAt(this.host.viewOf(row.id)?.surface.all ?? [], point, reach);
+      if (item) return { layer: row.id, item: { ...item, id: originalOf(item.id) } };
     }
     return null;
   }
@@ -326,7 +331,7 @@ export class Arranger implements Items {
       // Planning a move to nowhere gives each thing its eraser marks, so it looks in the air as it did before.
       const ops = planChange(surface.ops, ids, (op) => op, () => 0);
       items.forEach((o, i) => ops.set(o.id, { ...ops.get(o.id)!, t: i }));
-      float = { view: this.host.createFloat(), meta: { ...meta, sort: meta.sort + 0.5 }, ops };
+      float = { view: this.host.createFloat(), meta: { ...meta, repeat: null, sort: meta.sort + 0.5 }, ops };
     }
     this.#pickUp({ layer, copy, whole, items, ids: new Set(items.map((o) => o.id)), picked: ids, float, ...this.#sorted(cut) });
     return true;
@@ -369,7 +374,8 @@ export class Arranger implements Items {
     if (walls) this.host.walls.carry(copy ? { before: [], after: [] } : { before: walls.before, after: walls.left }, walls.taken, matrix);
     if (redraw && carried.float && carried.items.length <= REDRAW_LIMIT) {
       this.#frame ||= requestAnimationFrame(() => this.#drawFloat());
-    } else (carried.float?.view ?? this.host.viewOf(carried.layer))?.transform(matrix);
+    } else if (carried.float) carried.float.view.transform(matrix);
+    else this.host.viewOf(carried.layer)?.scroll(matrix);
     this.redraw();
   }
 
@@ -389,7 +395,7 @@ export class Arranger implements Items {
     this.#frame = 0;
     this.#carried = null;
     this.host.walls.preview(null);
-    if (carried?.whole) this.host.viewOf(carried.layer)?.transform(IDENTITY);
+    if (carried?.whole) this.host.viewOf(carried.layer)?.land();
     return carried;
   }
 
@@ -416,6 +422,13 @@ export class Arranger implements Items {
       : whole || isEverything(ops, ids)
         ? planAll(ops, change)
         : planChange(ops, ids, change, time);
+
+    // On a layer that repeats, the copy in the middle of the map becomes the real one.
+    const repeat = store.doc.layers[layer]?.repeat;
+    if (whole && typeof repeat === "number") {
+      const { map } = this.host;
+      for (const [id, op] of plan) plan.set(id, travelled(prepareOp(id, op), NOWHERE, map, periodOf(map, repeat)));
+    }
 
     // All in one go, so that nothing flickers: the layer takes the things back as the floating picture goes.
     this.#letGo();
@@ -632,7 +645,7 @@ export class Arranger implements Items {
     this.#pickUp({
       layer, copy, area, whole: false, ids: new Set(ops.keys()), picked: new Set(ops.keys()),
       items: [...ops].map(([id, piece]) => prepareOp(id, piece)),
-      float: { view: this.host.createFloat(), meta: { ...meta, sort: meta.sort + 0.5 }, ops },
+      float: { view: this.host.createFloat(), meta: { ...meta, repeat: null, sort: meta.sort + 0.5 }, ops },
       carved: { id, op, gone: new Set(gone), needed, seen: { ...store.doc.ops[layer] } },
       ...this.#sorted(cut),
     });

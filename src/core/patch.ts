@@ -6,7 +6,8 @@ export type Path =
   | [root: "layers", layer: string]
   | [root: "layers", layer: string, field: keyof LayerMeta]
   | [root: "ops", layer: string]
-  | [root: "ops", layer: string, op: string];
+  | [root: "ops", layer: string, op: string]
+  | [root: "ops", layer: string, op: string, field: "dx" | "dy" | "r"];
 
 /** The one way anything changes. Undo, syncing and saving all work on these. */
 export interface Patch {
@@ -20,6 +21,9 @@ export const setField = <K extends keyof LayerMeta>(id: string, field: K, value:
   value,
 });
 export const setOp = (layer: string, id: string, op: Op): Patch => ({ path: ["ops", layer, id], value: op });
+/** Only where something is. That keeps moving a whole layer cheap. */
+export const setPlace = (layer: string, id: string, { dx = 0, dy = 0, r = 0 }: Op): Patch[] =>
+  ([["dx", dx], ["dy", dy], ["r", r]] as const).map(([field, value]) => ({ path: ["ops", layer, id, field], value }));
 export const dropOps = (layer: string): Patch => ({ path: ["ops", layer], value: DELETE });
 export const dropLayer = (id: string): Patch[] => [{ path: ["layers", id], value: DELETE }, dropOps(id)];
 
@@ -28,6 +32,12 @@ export function applyPatches(doc: PaintDoc, patches: readonly Patch[]): Patch[] 
   const inverse: Patch[] = [];
   for (const { path, value } of patches) {
     const key = path.at(-1)!;
+    // Ops are never modified, or nobody would notice that they changed.
+    if (path.length === 4) {
+      const ops = doc.ops[path[1]];
+      if (!ops?.[path[2]]) continue;
+      ops[path[2]] = { ...ops[path[2]]! };
+    }
     let parent = doc as unknown as Record<string, any>;
     for (const step of path.slice(0, -1)) {
       if (parent[step] === undefined) {

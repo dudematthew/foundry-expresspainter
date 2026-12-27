@@ -2,6 +2,9 @@
 
 ## 0.6.0
 
+- New tool *Travel* (H): drag the ground along under the tokens, for chases, ships and trains. Everything on layers that aren't locked moves, players see it glide, and walls go along with *Walls* on. Shift+wheel turns the ground around the pointer
+- Layers can repeat: what leaves the map on one side comes back on the other, for a road or a sea that never ends
+- A layer says when something on it is off the map, and can remove it
 - New tool *Dungeon* (U): draw corridors and rooms square by square. They join up into one floor, and with *Walls* on, only the outside gets walls. Alt+drag fills in again
 - Doors and windows can close an opening between two walls, such as where a corridor leaves a room
 - New brush *Scatter*: trees, pines, bushes, grass, rocks and rubble, each with its own size, shape and rotation. Click for a single one or drag for many, in any color or texture

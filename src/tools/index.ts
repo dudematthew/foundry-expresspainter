@@ -8,6 +8,7 @@ import { MoveTool } from "./move";
 import { DragShapeTool, FreeShapeTool, PolygonTool } from "./shapes";
 import { StampTool } from "./stamp";
 import { TextTool } from "./text";
+import { TravelTool } from "./travel";
 import type { Easel, Tool } from "./tool";
 
 interface ToolEntry {
@@ -35,6 +36,7 @@ export const TOOLS: Record<ToolName, ToolEntry> = {
   text: { icon: "fa-solid fa-font", key: "KeyX", create: (easel) => new TextTool(easel) },
   door: { icon: "fa-solid fa-door-open", key: "KeyG", create: (easel) => new DoorTool(easel) },
   stamp: { icon: "fa-solid fa-stamp", key: "KeyT", create: (easel) => new StampTool(easel) },
+  travel: { icon: "fa-solid fa-road", key: "KeyH", create: (easel) => new TravelTool(easel) },
 };
 
 export const isToolName = (name: string | undefined): name is ToolName => !!name && name in TOOLS;

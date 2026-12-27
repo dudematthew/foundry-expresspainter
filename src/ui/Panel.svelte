@@ -60,7 +60,7 @@
 </script>
 
 <section class="tool">
-  {#if view.stencil && !["move", "stamp", "door", "text", "dungeon"].includes(view.tool)}
+  {#if view.stencil && !["move", "stamp", "door", "text", "dungeon", "travel"].includes(view.tool)}
     <div class="stencil" role="status">
       <span>{t("Stencil.On")}</span>
       <button type="button" data-tooltip={t("Stencil.offHint")} onclick={() => painter.toggleStencil()}>{t("Stencil.Off")}</button>
@@ -151,7 +151,7 @@
     </div>
   {:else if view.tool === "stamp"}
     <StampPicker />
-  {:else if view.tool !== "eraser"}
+  {:else if view.tool !== "eraser" && view.tool !== "travel"}
     {#if view.tool === "dungeon"}
       <div class="segments" role="radiogroup" aria-label={t("Dungeon.Label")}>
         {#each DIGS as [kind, icon] (kind)}
@@ -181,7 +181,7 @@
     {/if}
   {/if}
 
-  {#if view.tool !== "move" && view.tool !== "stamp" && view.tool !== "door"}
+  {#if view.tool !== "move" && view.tool !== "stamp" && view.tool !== "door" && view.tool !== "travel"}
     {#if view.tool === "fill" || view.tool === "text"}
       <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
     {:else if isFreehand()}

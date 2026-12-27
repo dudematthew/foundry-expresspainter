@@ -75,6 +75,8 @@
     event.stopPropagation();
   }
 
+  const repeats = (layer: LayerMeta): boolean => typeof layer.repeat === "number";
+
   const focus = (input: HTMLInputElement) => {
     input.focus();
     input.select();
@@ -86,6 +88,13 @@
     aria-label={t(`Layer.${field}`)} data-tooltip={t(`Layer.${field}`)}
     onclick={(e) => { e.stopPropagation(); painter.setLayer(id, field, !layer[field]); }}>
     <i class="fa-solid {layer[field] ? on : off}" inert></i>
+  </button>
+{/snippet}
+
+{#snippet repeat(id: string, layer: LayerMeta)}
+  <button type="button" class={["action", { dim: !repeats(layer) }]} aria-pressed={repeats(layer)} aria-label={t("Layer.repeat")} data-tooltip={t("Layer.repeatHint")}
+    onclick={(e) => { e.stopPropagation(); painter.setLayer(id, "repeat", repeats(layer) ? null : 0); }}>
+    <i class="fa-solid fa-repeat" inert></i>
   </button>
 {/snippet}
 
@@ -139,6 +148,7 @@
               data-tooltip={t("Layer.nameHint")} onclick={() => painter.select(row.id)}
               ondblclick={() => (renaming = row.id)} onkeydown={(e) => onKey(e, row.id)}>{row.meta.name}</div>
           {/if}
+          {#if view.tool === "travel" || repeats(row.meta)}{@render repeat(row.id, row.meta)}{/if}
           {@render toggle(row.id, row.meta, "gm", "fa-user-secret", "fa-users")}
           {@render toggle(row.id, row.meta, "locked", "fa-lock", "fa-lock-open")}
         </li>
@@ -151,6 +161,9 @@
       bind:value={() => meta.opacity, (v) => painter.setLayer(id, "opacity", v)} />
     {#if view.heavy.includes(id)}
       <p>{t("Layer.heavy")} <button type="button" onclick={() => void painter.flatten(id)}>{t("Layer.flatten")}</button></p>
+    {/if}
+    {#if view.outside[id]}
+      <p>{t(`Layer.Outside.${view.outside[id] === 1 ? "one" : "many"}`, { count: String(view.outside[id]) })} <button type="button" onclick={() => painter.clearOutside(id)}>{t("Layer.clearOutside")}</button></p>
     {/if}
     <footer>
       {@render action("fa-clone", "Action.duplicate", () => painter.duplicateLayer(id))}

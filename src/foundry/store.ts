@@ -1,3 +1,4 @@
+import { isCopy } from "../core/ground";
 import { applyPatches, PatchQueue, type Patch } from "../core/patch";
 import type { PaintDoc } from "../core/types";
 import { MODULE_ID, t } from "./constants";
@@ -193,7 +194,10 @@ export class PaintStore {
     return { layers: copy(saved?.layers), ops: copy(saved?.ops) };
   }
 
-  #apply(patches: Patch[]): Patch[] {
+  #apply(all: Patch[]): Patch[] {
+    // What repeats is saved only once. A change to one of its copies means nothing.
+    // And something that is gone by now can't be put anywhere.
+    const patches = all.filter(({ path }) => path[0] !== "ops" || !path[2] || (!isCopy(path[2]) && (path.length < 4 || this.doc.ops[path[1]]?.[path[2]])));
     const inverse = applyPatches(this.doc, patches);
     for (const patch of patches) this.#queue.push(patch);
     void this.#send();

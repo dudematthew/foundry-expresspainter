@@ -1,5 +1,6 @@
 import type { DocChange } from "../foundry/scene-docs";
 import type { Clip } from "../core/clip";
+import type { Trip } from "../core/ground";
 import type { Frame, Grip, Resize } from "../core/frame";
 import type { Well } from "../core/recolor";
 import type { Op, Paint, Point, Rect } from "../core/types";
@@ -34,6 +35,25 @@ export interface Easel {
   readonly filling: Filling;
   readonly letters: Lettering;
   readonly digging: Digging;
+  readonly traveling: Traveling;
+}
+
+/** The ground, which is every layer that isn't locked. */
+export interface Traveling {
+  /** Take hold of the ground. False after telling the GM that there is none. */
+  begin(): boolean;
+  /** Where it is now, compared with where it was then. */
+  move(by: Point): void;
+  /** Let it glide a step further. Steps in quick succession are one. */
+  step(change: (goal: Trip) => Trip): void;
+  /** Let it turn a step further. */
+  turn(angle: number, pivot: Point): void;
+  finish(): void;
+  discard(): void;
+  tokenAt(point: Point): string | null;
+  /** Let a token go along with the ground, or stay again. */
+  toggleToken(id: string): void;
+  hover(token: string | null): void;
 }
 
 /** Rooms and corridors. */

@@ -4,7 +4,8 @@ import { hexOf, isPicture, PaintBox, scratchContext } from "../core/materials";
 import { applyPatches, DELETE, dropLayer, dropOps, setField, setLayer, setOp, type Patch } from "../core/patch";
 import { isErase, paintsOf, prepareOp, sameOp, type PreparedOp } from "../core/prepare";
 import { byOrder } from "../core/surface";
-import { pad } from "../core/rect";
+import { intersects, pad } from "../core/rect";
+import { mayErase } from "../core/arrange";
 import { tidy } from "../core/tidy";
 import type { Well } from "../core/recolor";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
@@ -30,6 +31,7 @@ import { Opener } from "./opener";
 import { Stamper, thumbnail } from "./stamper";
 import { stamps } from "./stamps";
 import { PaintStore } from "./store";
+import { Traveler } from "./traveler";
 import { WallView } from "./wall-view";
 
 /** An eyedropper, with its tip where you click. */
@@ -63,6 +65,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly walls = new WallView(() => (this.#seesWalls ? this.#store!.docs.walls.values() : []), () => this.zoom);
   readonly openings = new Opener(this, (point, reach) => this.items.pick(point, reach)?.layer ?? null);
   readonly digging = new Digger(this);
+  readonly traveling = new Traveler(this);
   readonly filling = new Filler(this, () => this.#box, () => this.#stencil);
   readonly letters = new Letterer(this, (point) => this.items.pick(point, 4 / this.zoom));
   readonly #views = new Map<string, LayerView>();
@@ -104,12 +107,16 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     };
 
     this.#createView = (area = limits) => new LayerView(resolution(), area, box, sceneRect);
-    store.onChange = () => this.#sync();
+    store.onChange = () => {
+      this.traveling.settle(true);
+      this.#sync();
+    };
     this.#sync();
 
     this.walls.open(overlay, sceneRect);
     store.docs.onWalls = () => this.walls.redraw();
     this.items.open(overlay, sceneRect);
+    this.traveling.open(overlay);
     this.#cursor = overlay.addChild(new PIXI.Graphics());
     this.#label = overlay.addChild(new foundry.canvas.containers.PreciseText("", CONFIG.canvasTextStyle.clone()));
     this.#label.anchor.set(0, 1);
@@ -126,6 +133,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.cancel();
     this.#closing = false;
     this.items.close();
+    this.traveling.close();
     this.stamp.hide();
     this.walls.close();
     if (this.#box) this.#box.onLoad = () => {};
@@ -147,6 +155,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#limit(null);
     this.#active = false;
     this.walls.redraw();
+    this.traveling.redraw();
     this.#pointer.stop();
     this.cancel();
     this.leave();
@@ -164,6 +173,10 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   #active = false;
+
+  get active(): boolean {
+    return this.#active;
+  }
 
   /** Only the GM can get here, so players never see them. */
   get #seesWalls(): boolean {
@@ -232,11 +245,27 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       stack,
       canUndo,
       canRedo,
+      outside: this.#outside,
       heavy: Object.keys(doc.layers).filter((id) => isHeavy(Object.values(doc.ops[id] ?? {}))),
       selected: selected ?? stack.find((row) => row.kind === "paint")?.id ?? null,
     });
     if (view.offer && this.#store.latest !== this.#offered) view.offer = null;
     this.#tool?.refresh?.();
+  }
+
+  /** What went over the edge, on layers that don't start over there. */
+  get #outside(): Record<string, number> {
+    return Object.fromEntries([...this.#views].flatMap(([id, { surface }]) => {
+      const count = typeof this.#store!.doc.layers[id]?.repeat === "number" ? 0 : this.#beyond(surface.ops).filter((o) => !isErase(o.op)).length;
+      return count ? [[id, count]] : [];
+    }));
+  }
+
+  #beyond = (ops: readonly PreparedOp[]): PreparedOp[] => ops.filter((o) => !intersects(o.bounds, this.limits));
+
+  /** Remove what nobody can see any more. */
+  clearOutside(id: string): void {
+    this.#change(() => this.#beyond(this.prepared(id)).map((o): Patch => ({ path: ["ops", id, o.id], value: DELETE })));
   }
 
   get store(): PaintStore | null {
@@ -280,6 +309,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#drawCursor();
     this.items.redraw();
     this.walls.redraw();
+    this.traveling.redraw();
     this.letters.place();
     // By the next frame the map is sure to be where it is going.
     if (this.letters.open) requestAnimationFrame(() => this.letters.place());
@@ -313,13 +343,14 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     // There is nothing to put a door into as long as you can't see the walls.
     if (view.tool === "door") options.walls = true;
     this.walls.redraw();
+    this.traveling.redraw();
     this.items.hover(null);
     this.setCursor(this.#plainCursor);
     this.#drawCursor();
   }
 
   get #plainCursor(): string {
-    return view.tool === "text" ? "text" : "crosshair";
+    return view.tool === "text" ? "text" : view.tool === "travel" ? "grab" : "crosshair";
   }
 
   get busy(): boolean {
@@ -698,8 +729,12 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   /** Save an eraser stroke, or rather what is left to save once everything it erased completely is gone. */
   #commitErasing({ layer, id, surface }: Draft, store: PaintStore, op: Op, cut: CutWalls | null): void {
-    const tidied = tidy(surface.ops, prepareOp(id, op));
-    const { needed } = tidied;
+    const eraser = prepareOp(id, op);
+    const tidied = tidy(surface.ops, eraser);
+    // On a layer that repeats, it may be the other end of the map where it erases something.
+    const repeats = typeof store.doc.layers[layer]?.repeat === "number";
+    const needed = tidied.needed || (repeats && surface.withCopies(eraser).some((copy) => surface.ops.some((o) => !isErase(o.op) && mayErase(copy, o))));
+    if (repeats) tidied.gone = tidied.gone.filter((other) => !isErase(store.doc.ops[layer]?.[other] ?? op));
     // Rubbing on empty paper isn't worth an undo step, even if some old stroke could go on that occasion.
     const { ops } = store.doc;
     const gone = needed || tidied.gone.some((other) => !isErase(ops[layer]![other]!)) ? tidied.gone : [];
@@ -766,9 +801,12 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   /** A stroke in progress from another GM. */
-  receive({ scene, layer, id, op }: LiveMessage): void {
+  receive(message: LiveMessage): void {
+    if (canvas.scene?.id !== message.scene || !this.#store) return;
+    if ("ground" in message) return this.traveling.receive(message.ground);
+    const { scene, layer, id, op } = message;
     const surface = this.#views.get(layer)?.surface;
-    if (canvas.scene?.id !== scene || !surface || !this.#store) return;
+    if (!surface) return;
     clearTimeout(this.#expiry.get(id));
     this.#expiry.delete(id);
     if (this.#store.doc.ops[layer]?.[id]) return; // Already saved, so this message is late.
@@ -780,12 +818,16 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   /** In the middle of a polygon, undo takes back the last corner. */
   undo(): void {
+    // Steps that are still gliding are done first, so that they can be taken back.
+    if (!this.busy) this.traveling.finish();
     if (!this.busy) return void (this.#reselect() || this.#store?.undo());
     if (!this.stepBack()) this.cancel();
   }
 
   redo(): void {
-    if (!this.busy) this.#store?.redo();
+    if (this.busy) return;
+    this.traveling.finish();
+    this.#store?.redo();
   }
 
   select(id: string): void {

@@ -65,6 +65,9 @@ Checked against the client source of 13.351, which every install has in `resourc
 
 ## Tokens
 
+- `Token#animate(to, {duration: 0, name})` moves a token on this client only, without saving. `stopAnimation()` puts it back. Travel uses this while the ground is on its way.
+- An update with `isUndo: true` moves a token without checking for walls and without adding to its movement history.
+- Leaving the Tokens controls releases all tokens, so other layers can't use Foundry's own selection.
 - `Hooks.call("dropCanvasData", canvas, data, event)` runs before Foundry handles a drop. `data.x` and `data.y` are canvas coordinates. Returning false stops Foundry.
 - Foundry's own steps are in `TokenLayer#_onDropActorData`: permission, `fromDropData`, importing from a compendium, `getTokenDocument`, `_getDropActorPosition`.
 - `width` and `height` are in squares and count for movement and range, so a token gets whole squares. `texture.fit: "contain"` fits the picture into them, and `scaleX`/`scaleY` bring it back to the size it was drawn.

@@ -1,5 +1,6 @@
 import type { PaintBox } from "../core/materials";
-import { type Matrix } from "../core/placement";
+import { periodOf, windowBehind } from "../core/ground";
+import { IDENTITY, type Matrix } from "../core/placement";
 import { prepareOp, sameOp } from "../core/prepare";
 import { GUTTER, Surface, TEXELS, type Chunk } from "../core/surface";
 import type { LayerMeta, Op, Rect, Slot } from "../core/types";
@@ -14,7 +15,7 @@ export class LayerView {
   readonly #sprites = new Map<Chunk, { sprite: PIXI.Sprite; texture: PIXI.Texture }>();
   readonly #ops = new Map<string, Op>();
 
-  constructor(resolution: number, limits: Rect, box: PaintBox, private readonly origin: PIXI.IPointData) {
+  constructor(resolution: number, private readonly limits: Rect, box: PaintBox, private readonly origin: PIXI.Rectangle) {
     this.#container.eventMode = "none";
     this.#container.position.set(origin.x, origin.y);
     this.surface = new Surface(resolution, limits, box, {
@@ -36,6 +37,8 @@ export class LayerView {
     this.#container.alpha = meta.opacity;
     this.#container.visible = meta.visible;
     canvas.primary!.sortDirty = true;
+    const { width: w, height: h } = this.origin;
+    this.surface.setPeriod(typeof meta.repeat === "number" ? periodOf({ x: 0, y: 0, w, h }, meta.repeat) : null);
     if (!ops) return;
 
     const removed = new Set<string>();
@@ -47,12 +50,30 @@ export class LayerView {
     const added = Object.entries(ops).filter(([id]) => !this.#ops.has(id));
     for (const [id, op] of added) this.#ops.set(id, op);
     this.surface.update(added.map(([id, op]) => prepareOp(id, op)), removed);
+    // Whatever didn't change has gaps if it was moved before.
+    if (this.#landed) this.surface.setWindow(this.limits);
+    this.#landed = false;
   }
 
   /** Show the whole picture moved, turned or stretched, without redrawing it. */
   transform([a, b, c, d, e, f]: Matrix): void {
     if (this.#container.destroyed) return;
     this.#container.transform.setFromMatrix(new PIXI.Matrix(a, b, c, d, this.origin.x + e, this.origin.y + f));
+  }
+
+  #landed = false;
+
+  /** Move or turn the picture and draw what comes into view, however far that is. */
+  scroll(matrix: Matrix): void {
+    this.transform(matrix);
+    this.surface.setWindow(windowBehind(this.limits, matrix));
+  }
+
+  /** Back to where it is saved. The next `sync` completes the picture. */
+  land(): void {
+    this.transform(IDENTITY);
+    this.surface.setWindow(this.limits, true);
+    this.#landed = true;
   }
 
   destroy(): void {

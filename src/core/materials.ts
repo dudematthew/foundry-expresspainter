@@ -1,3 +1,4 @@
+import { fitting } from "./ground";
 import { randomFrom } from "./scatter";
 import type { BrushKind, Paint, Rect } from "./types";
 
@@ -5,6 +6,8 @@ export interface Material {
   id: string;
   /** How many grid squares one repeat of the texture covers. */
   squares: number;
+  /** Its slabs belong on the squares of the grid, so it must not be stretched. */
+  onGrid?: boolean;
 }
 
 /** Built-in terrain, drawn from public/materials/<id>.webp. Add a file and a line here to add one. */
@@ -12,7 +15,7 @@ export const MATERIALS: readonly Material[] = [
   { id: "grass", squares: 5 },
   { id: "dirt", squares: 5 },
   { id: "sand", squares: 5 },
-  { id: "flagstone", squares: 4 }, // one slab per square
+  { id: "flagstone", squares: 4, onGrid: true }, // one slab per square
   { id: "cobblestone", squares: 4 },
   { id: "planks", squares: 4 },
   { id: "water", squares: 5 },
@@ -24,6 +27,8 @@ export const MATERIALS: readonly Material[] = [
 export interface Palette {
   /** Only plain colors, without anything drawn on top. For looking at a picture instead of showing it. */
   readonly flat?: boolean;
+  /** Areas are drawn a hair larger, so that no line shows where one ends and its copy begins. */
+  readonly bleed?: boolean;
   /**
    * The fill for a paint, the name of a `font:`, or null while its image is still loading.
    * @param frame  Where a picture goes.
@@ -69,6 +74,29 @@ export class PaintBox implements Palette {
     const squares = MATERIALS.find((m) => `mat:${m.id}` === paint)?.squares;
     const world = squares ? squares * this.gridSize : image.naturalWidth;
     return this.#pattern(paint, image, world / image.naturalWidth);
+  }
+
+  /** Paints for a picture of this size that repeats: textures are stretched a little, so that they do so without a seam. */
+  repeating(width: number, height: number): Palette {
+    return {
+      bleed: true,
+      style: (paint, brush, frame) => {
+        const plain = this.style(paint, brush, frame);
+        if (!plain || !/^(mat|img):/.test(paint)) return plain;
+        const material = MATERIALS.find((m) => `mat:${m.id}` === paint);
+        if (material?.onGrid) return plain;
+        const key = `${paint} ${width} ${height}`;
+        const cached = this.#patterns.get(key);
+        if (cached) return cached;
+        const { naturalWidth, naturalHeight } = this.#image(paint);
+        const scale = material ? (material.squares * this.gridSize) / naturalWidth : 1;
+        const pattern = scratchContext(1, 1).createPattern(this.#image(paint), "repeat")!;
+        const [x, y] = [fitting(width, naturalWidth * scale), fitting(height, naturalHeight * scale)];
+        pattern.setTransform(new DOMMatrix().scale(scale * x, scale * y));
+        this.#patterns.set(key, pattern);
+        return pattern;
+      },
+    };
   }
 
   /** Resolves when every image is loaded or has failed. */

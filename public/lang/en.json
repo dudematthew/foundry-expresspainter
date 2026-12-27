@@ -14,7 +14,8 @@
       "fill": "Fill",
       "text": "Text",
       "door": "Doors and windows",
-      "stamp": "Stamp"
+      "stamp": "Stamp",
+      "travel": "Travel"
     },
     "Tip": {
       "move": "Drag around any part of the picture, then drag it somewhere else. Alt+drag copies it, Delete erases it, and the handles resize and turn. Ctrl+drag moves the whole layer.",
@@ -31,7 +32,8 @@
       "fill": "Click inside an outline, on a floor or on the open map. It goes under the lines, and stops at small gaps and doorways.",
       "text": "Click the map and type. Enter finishes, Shift+Enter starts a new line. Click a text to change it.",
       "door": "Point at a wall and click, or drag along it for another width. Between two walls, as in a corridor, it closes the gap. Shift ignores the grid.",
-      "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid. Escape puts it away."
+      "stamp": "Click to put it down. Shift+wheel turns it. Shift ignores the grid. Escape puts it away.",
+      "travel": "Drag the ground along under the tokens. Locked layers stay where they are. Shift+wheel turns it around the pointer. Click a token to let it go along."
     },
     "Help": {
       "select": "Select",
@@ -59,6 +61,10 @@
       "turnStamp": "Turn",
       "put": "Put into a wall, one square wide",
       "wide": "Choose the width",
+      "ground": "Move the ground",
+      "groundStep": "One square further",
+      "turnGround": "Turn it around the pointer",
+      "alongToken": "Let a token go along",
       "dig": "Dig a corridor or a room",
       "fillIn": "Fill in again",
       "roomOr": "Corridor or room",
@@ -79,6 +85,8 @@
       "handles": "Drag the handles",
       "delete": "DELETE",
       "ctrlA": "{mod} + A",
+      "arrows": "Arrow keys",
+      "clickToken": "Click it",
       "again": "Press the shortcut again",
       "dropActor": "Drop an actor on it",
       "shiftScroll": "SHIFT + Scroll",
@@ -231,6 +239,10 @@
       "visible": "Show or hide",
       "gm": "Visible to everyone or only to the GM",
       "locked": "Lock or unlock",
+      "repeat": "Repeat",
+      "repeatHint": "Repeat: what leaves the map on one side comes back on the other, for ground that never ends",
+      "Outside": { "one": "1 thing on this layer is off the map.", "many": "{count} things on this layer are off the map." },
+      "clearOutside": "Remove",
       "opacity": "Layer",
       "rename": "Layer name",
       "nameHint": "Drag to reorder, double-click to change the name or color, Delete to remove it",
@@ -271,8 +283,8 @@
       "remove": "Delete the layer"
     },
     "Key": {
-      "smaller": "Smaller brush, or turn the selection left",
-      "larger": "Larger brush, or turn the selection right",
+      "smaller": "Smaller brush, or turn the selection or the ground left",
+      "larger": "Larger brush, or turn the selection or the ground right",
       "redo": "Redo",
       "finish": "Close the polygon",
       "cancel": "Cancel the current stroke or selection",
@@ -282,10 +294,10 @@
       "stencil": "Paint only inside the selection",
       "sample": "Eyedropper",
       "pasteInPlace": "Paste in the same place",
-      "nudgeLeft": "Move the selection left",
-      "nudgeRight": "Move the selection right",
-      "nudgeUp": "Move the selection up",
-      "nudgeDown": "Move the selection down"
+      "nudgeLeft": "Move the selection or the ground left",
+      "nudgeRight": "Move the selection or the ground right",
+      "nudgeUp": "Move the selection or the ground up",
+      "nudgeDown": "Move the selection or the ground down"
     },
     "Panel": { "Show": "Show the painter panel" },
     "Setting": {
@@ -299,6 +311,7 @@
       "Locked": "“{name}” is locked. Unlock it or select another layer.",
       "Hidden": "“{name}” is hidden. Show it or select another layer.",
       "NothingHere": "“{name}” has no paint here.",
+      "NoGround": "There is no ground to move yet. Everything you painted is on locked layers, or there is nothing.",
       "NoPaint": "There is nothing to take a color from here.",
       "Empty": "There is nothing on this layer yet.",
       "WallsThere": "There are walls here already.",

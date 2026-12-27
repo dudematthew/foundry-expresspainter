@@ -1,10 +1,11 @@
-import { scratchContext, type PaintBox } from "./materials";
+import { copiesIn, copyOf, isCopy, originalOf, type Period } from "./ground";
+import { scratchContext, type PaintBox, type Palette } from "./materials";
 import { isErase, isFrame, paintsOf, touches, type PreparedOp } from "./prepare";
 import { rectToLocal } from "./placement";
 import { drawOp } from "./rasterize";
 import { intersects, overlap, pad, union } from "./rect";
 import { changedArea } from "./rooms";
-import type { Paint, Rect } from "./types";
+import type { Paint, Point, Rect } from "./types";
 
 /** Canvas size of a chunk, and the rim it shares with its neighbours so that scaled sampling shows no seams. */
 export const TEXELS = 512;
@@ -13,12 +14,16 @@ const INNER = TEXELS - 2 * GUTTER;
 
 export interface Chunk {
   key: string;
+  cell: Point;
   /** The world area this chunk is responsible for (without the gutter). */
   rect: Rect;
   ctx: CanvasRenderingContext2D;
   /** The committed picture, kept apart while a stroke in progress is drawn over it. */
   base: CanvasRenderingContext2D | null;
 }
+
+/** A block of chunks: first and last column, first and last row. */
+type Cells = readonly [number, number, number, number];
 
 export interface SurfaceListener {
   added(chunk: Chunk): void;
@@ -33,7 +38,14 @@ export interface SurfaceListener {
 export class Surface {
   readonly chunks = new Map<string, Chunk>();
   readonly #span: number;
+  /** Everything that is drawn, with the copies on a layer that repeats. */
   #ops: PreparedOp[] = [];
+  /** The same without copies, except those of eraser strokes. */
+  #own: PreparedOp[] | null = null;
+  #period: Period | null = null;
+  /** The part that is drawn right now, and the chunks that may lie in it. */
+  #window: Rect;
+  #covered: Cells;
   /** Strokes in progress, ours or another GM's, with the chunks they have touched. */
   #live = new Map<string, { prepared: PreparedOp; chunks: Set<Chunk> }>();
   #pool: CanvasRenderingContext2D[] = [];
@@ -50,24 +62,105 @@ export class Surface {
     private readonly listener: SurfaceListener,
   ) {
     this.#span = INNER / resolution;
+    this.#window = limits;
+    this.#covered = this.#cellsOf(limits);
   }
 
+  /** What is on the layer. On one that repeats, eraser strokes come with their copies, since those erase things too. */
   get ops(): readonly PreparedOp[] {
+    return this.#period ? (this.#own ??= this.#ops.filter((o) => !isCopy(o.id) || isErase(o.op))) : this.#ops;
+  }
+
+  /** The same with all copies that can be seen. */
+  get all(): readonly PreparedOp[] {
     return this.#ops;
+  }
+
+  /** Something that isn't on the layer yet, along with the copies it will have. */
+  withCopies(item: PreparedOp): PreparedOp[] {
+    return this.#period ? [item, ...copiesIn(item.bounds, this.#window, this.#period).map(({ key, by }) => copyOf(item, key, by))] : [item];
+  }
+
+  /** Let the picture start over at the edges of the map, or not. */
+  setPeriod(period: Period | null): void {
+    const { angle, w, h } = this.#period ?? {};
+    if (angle === period?.angle && w === period?.w && h === period?.h) return;
+    this.#period = period;
+    this.#ops = this.#expanded();
+    this.#own = null;
+    for (const chunk of [...this.chunks.values()]) this.#repaint(chunk);
+    this.#fill(this.#covered, null);
+  }
+
+  #expanded(): PreparedOp[] {
+    const originals = this.#ops.filter((o) => !isCopy(o.id));
+    return this.#period ? originals.flatMap((o) => this.withCopies(o)).sort(byOrder) : originals;
+  }
+
+  /**
+   * Draw another part, for when the picture is moved behind its frame. Only what comes into view is drawn anew.
+   * @param later  Leave gaps, since most of the picture is about to change anyway.
+   */
+  setWindow(window: Rect, later = false): void {
+    const [before, now] = [this.#covered, this.#cellsOf(window)];
+    this.#window = window;
+    const same = now.every((v, i) => v === before[i]);
+    if (same) return;
+    for (const chunk of [...this.chunks.values()]) {
+      const { x, y } = chunk.cell;
+      if (x < now[0] || x > now[1] || y < now[2] || y > now[3]) this.#release(chunk);
+    }
+    if (this.#period) {
+      this.#ops = this.#expanded();
+      this.#own = null;
+    }
+    const both: Cells = [Math.max(now[0], before[0]), Math.min(now[1], before[1]), Math.max(now[2], before[2]), Math.min(now[3], before[3])];
+    this.#covered = later ? both : now;
+    if (!later) this.#fill(now, both);
+  }
+
+  #cellsOf({ x, y, w, h }: Rect): Cells {
+    const rim = GUTTER / this.resolution;
+    const at = (v: number) => Math.floor(v / this.#span);
+    return [at(x - rim), at(x + w + rim), at(y - rim), at(y + h + rim)];
+  }
+
+  /** Draw the chunks in some cells that aren't there yet, except those known to be done. */
+  #fill([i0, i1, j0, j1]: Cells, done: Cells | null): void {
+    const rim = GUTTER / this.resolution;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        if (done && i >= done[0] && i <= done[1] && j >= done[2] && j <= done[3]) continue;
+        if (this.chunks.has(`${i},${j}`)) continue;
+        const rect = { x: i * this.#span, y: j * this.#span, w: this.#span, h: this.#span };
+        if (this.#ops.some((op) => !isErase(op.op) && touches(op, pad(rect, rim)))) this.#repaint(this.#create(i, j, rect));
+      }
+    }
+  }
+
+  #create(i: number, j: number, rect: Rect): Chunk {
+    const chunk: Chunk = { key: `${i},${j}`, cell: { x: i, y: j }, rect, ctx: scratchContext(TEXELS, TEXELS), base: null };
+    this.chunks.set(chunk.key, chunk);
+    this.listener.added(chunk);
+    return chunk;
   }
 
   /** Where there may be paint, or null when the layer is empty. */
   get bounds(): Rect | null {
     const rects = this.#ops.filter((o) => !isErase(o.op)).map((o) => o.bounds);
+    // One map is all there is to see of a layer that repeats.
+    if (this.#period && !this.#period.angle && rects.length) return { x: 0, y: 0, w: this.#period.w, h: this.#period.h };
     return rects.length ? overlap(rects.reduce(union), this.limits) : null;
   }
 
   /** Add and remove committed ops. Appending is incremental; anything else repaints the chunks involved. */
   update(added: PreparedOp[], removed: ReadonlySet<string>): void {
     if (!added.length && !removed.size) return;
+    if (this.#period) added = added.flatMap((o) => this.withCopies(o));
+    this.#own = null;
     added.sort(byOrder);
-    const gone = this.#ops.filter((o) => removed.has(o.id));
-    const kept = gone.length ? this.#ops.filter((o) => !removed.has(o.id)) : this.#ops;
+    const gone = this.#ops.filter((o) => removed.has(originalOf(o.id)));
+    const kept = gone.length ? this.#ops.filter((o) => !removed.has(originalOf(o.id))) : this.#ops;
     const last = kept.at(-1);
     const append = !gone.length && added.length < 20 && (!last || !added[0] || byOrder(last, added[0]) < 0);
     this.#ops = [...kept, ...added];
@@ -106,6 +199,20 @@ export class Surface {
    * @param dirty  The part that changed since the last call. Leave it out if anything may have.
    */
   setLive(id: string, prepared: PreparedOp | null, dirty?: Rect): void {
+    this.#setLive(id, prepared, dirty);
+    if (!this.#period) return;
+    const copies = new Map(prepared ? copiesIn(prepared.bounds, this.#window, this.#period).map(({ key, by }) => [key, by]) : []);
+    for (const other of [...this.#live.keys()]) {
+      if (isCopy(other) && originalOf(other) === id && !copies.has(other.slice(id.length + 1))) this.#setLive(other, null);
+    }
+    for (const [key, by] of copies) {
+      const copy = copyOf(prepared!, key, by);
+      // A copy that has just come into view is drawn as a whole.
+      this.#setLive(copy.id, copy, dirty && this.#live.has(copy.id) ? { ...dirty, x: dirty.x + by.x, y: dirty.y + by.y } : undefined);
+    }
+  }
+
+  #setLive(id: string, prepared: PreparedOp | null, dirty?: Rect): void {
     const entry = this.#live.get(id);
     if (!prepared) {
       this.#live.delete(id);
@@ -142,7 +249,7 @@ export class Surface {
   render(area: Rect, scale: number): HTMLCanvasElement {
     const ctx = scratchContext(Math.ceil(area.w * scale), Math.ceil(area.h * scale));
     ctx.setTransform(scale, 0, 0, scale, -area.x * scale, -area.y * scale);
-    for (const op of this.#ops) if (intersects(op.bounds, area)) drawOp(ctx, op, this.box);
+    for (const op of this.#ops) if (intersects(op.bounds, area)) drawOp(ctx, op, this.#paletteFor(op));
     return ctx.canvas;
   }
 
@@ -157,7 +264,7 @@ export class Surface {
 
   /** The chunks an op paints on, created where needed. Erasers never create chunks. */
   *#chunksFor(op: PreparedOp, within?: Rect): Generator<Chunk> {
-    const reached = overlap(op.bounds, this.limits);
+    const reached = overlap(op.bounds, this.#window);
     const area = reached && within ? overlap(reached, within) : reached;
     if (!area) return;
     const rim = GUTTER / this.resolution;
@@ -171,9 +278,7 @@ export class Surface {
         let chunk = this.chunks.get(key);
         if (!chunk) {
           if (isErase(op.op)) continue;
-          chunk = { key, rect, ctx: scratchContext(TEXELS, TEXELS), base: null };
-          this.chunks.set(key, chunk);
-          this.listener.added(chunk);
+          chunk = this.#create(i, j, rect);
         }
         yield chunk;
       }
@@ -188,9 +293,24 @@ export class Surface {
       op = { ...op, cuts: op.cuts.filter((cut) => isFrame(cut) || touches(cut, area)) };
     }
     ctx.setTransform(r, 0, 0, r, GUTTER - chunk.rect.x * r, GUTTER - chunk.rect.y * r);
-    drawOp(ctx, op, this.box);
+    drawOp(ctx, op, this.#paletteFor(op));
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
+
+  /** Textures on a layer that repeats have to fit the map. For something that lies across it, width and height trade places. */
+  #paletteFor({ r }: PreparedOp): Palette {
+    if (!this.#period) return this.box;
+    const { w, h, angle } = this.#period;
+    const quarters = (r - angle) / (Math.PI / 2);
+    if (Math.abs(quarters - Math.round(quarters)) > 1e-3) return this.box;
+    const across = Math.round(quarters) % 2 !== 0;
+    const key = `${across ? h : w} ${across ? w : h}`;
+    let palette = this.#palettes.get(key);
+    if (!palette) this.#palettes.set(key, (palette = across ? this.box.repeating(h, w) : this.box.repeating(w, h)));
+    return palette;
+  }
+
+  readonly #palettes = new Map<string, Palette>();
 
   #repaint(chunk: Chunk): void {
     const ctx = chunk.base ?? chunk.ctx;

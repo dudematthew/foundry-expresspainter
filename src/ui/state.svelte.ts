@@ -4,7 +4,7 @@ import type { Thing } from "../core/scatter";
 import type { BrushKind, Paint } from "../core/types";
 import type { Opening, WallType } from "../foundry/wall-types";
 
-export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "dungeon" | "fill" | "text" | "door" | "stamp";
+export type ToolName = "move" | "brush" | "eraser" | "line" | "rect" | "ellipse" | "polygon" | "free" | "dungeon" | "fill" | "text" | "door" | "stamp" | "travel";
 
 /** What has a size of its own. */
 export type SizeKey = Exclude<BrushKind, "scatter"> | Thing | "eraser";
@@ -116,6 +116,8 @@ export const view = $state({
   selected: null as string | null,
   /** Layers with so much on them that flattening would help. */
   heavy: [] as string[],
+  /** How much lies completely beyond the edges of the canvas, for each layer where something does. */
+  outside: {} as Record<string, number>,
   /** How many things are selected, if it is whole strokes. */
   picked: 0,
   /** Is a part of the picture selected? */
@@ -150,7 +152,7 @@ export function stepSize(direction: number): void {
     const next = v * 1.12 ** direction;
     return Math.min(600, Math.max(1, Math.abs(next - v) < 1 ? v + Math.sign(direction) : Math.round(next)));
   };
-  if (["move", "stamp", "door", "fill"].includes(view.tool)) return;
+  if (["move", "stamp", "door", "fill", "travel"].includes(view.tool)) return;
   if (view.tool === "dungeon" && options.dungeon === "corridor") options.corridor = Math.min(WIDEST, Math.max(1, options.corridor + Math.sign(direction)));
   else if (view.tool === "text") options.textSize = Math.max(6, step(options.textSize));
   else if (isFreehand()) options.sizes[sizeKey()] = step(options.sizes[sizeKey()]);

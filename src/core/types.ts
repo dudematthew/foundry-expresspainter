@@ -93,6 +93,8 @@ export interface LayerMeta {
   locked: boolean;
   /** A colour to tell layers apart in the panel. It has nothing to do with the paint. */
   color?: string;
+  /** The picture goes on beyond the edges of the map by starting over. The number is how far it was turned as a whole. */
+  repeat?: number | null;
 }
 
 /** What is stored in the scene's flags. */

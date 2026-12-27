@@ -29,6 +29,7 @@ Click the palette in the scene controls on the left. The first stroke makes a la
 | U | Dungeon: corridors and rooms. U again switches between them |
 | K | Fill, the paint bucket |
 | X | Text |
+| H | Travel: move the ground under the tokens |
 | Q | Paint only inside the selection, or everywhere again |
 | `[` `]` or Shift+wheel | Size, or turn what is selected or the stamp |
 | Shift+click (brush, eraser) | Straight line from the last stroke |
@@ -65,6 +66,18 @@ Pasting also works in another scene. With a different grid there, things are sca
 **Dungeons.** Press U and drag. A corridor follows your pointer from square to square, and a room goes from one corner to the other. Wherever they touch, they become one floor, with the outline and the walls around the outside only. Alt+drag fills squares in again, for a pillar or a dead end.
 
 Floors join if they have the same fill and outline. That includes rooms from the rectangle tool, and rooms you have moved. Those that look different stay apart, with a line and a wall in between. A door you had already put into a wall stays when you lead a corridor to it.
+
+**Chases and journeys.** When everything moves fast, let the vehicles stay and move the ground instead. Press H and drag: all layers go along, except locked ones. So draw a vehicle on a layer of its own and lock that. Players see the ground glide while you drag, and you can stop wherever something happens.
+
+| | |
+| --- | --- |
+| Drag | Move the ground by whole squares. Hold Shift to ignore the grid |
+| Arrow keys | One square |
+| Shift+wheel, `[` `]` | Turn it around the pointer, in steps of 15° |
+| Click a token | It stands on the ground and goes along, until you click it again |
+| Repeat button of a layer | It starts over at the edges of the map, so it never ends |
+
+Trees and wrecks pass by once, and stay saved beyond the edge in case you turn back. For the land itself, use a layer that repeats. The bucket (K) on an empty map gives you ground without an outline, which would show where it starts over. A road or river goes on smoothly if it leaves the map where it came in. While *Travel* is in hand, every layer has the button. With *Walls* on, walls go along with the paint they stand on, but they never repeat.
 
 **Filling.** Press K and click: the inside of an outline, a floor between two lines, or the open map. The fill goes under the lines around it. Outlines you draw by hand don't have to close, and if the fill would run out through a doorway, it stops there. What counts is what you see, so lines on other layers stop it too, and so do walls while *Walls* is on. Clicking a floor with another texture replaces it.
 

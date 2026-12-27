@@ -18,6 +18,7 @@ const HELP: Record<ToolName, ReadonlyArray<readonly [string, string]>> = {
   fill: [["fill", "click"]],
   text: [["write", "click"], ["change", "clickText"], ["keep", "enter"], ["newline", "shiftEnter"], ["throw", "escape"], ["size", "shiftScroll"]],
   door: [["put", "click"], ["wide", "drag"], ["free", "shift"]],
+  travel: [["ground", "drag"], ["groundStep", "arrows"], ["turnGround", "shiftScroll"], ["alongToken", "clickToken"], ["free", "shift"], ["cancel", "right"]],
   stamp: [["place", "click"], ["turnStamp", "shiftScroll"], ["free", "shift"]],
 };
 
