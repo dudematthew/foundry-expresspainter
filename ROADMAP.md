@@ -58,12 +58,19 @@ A flattened layer can still be painted on, erased, moved as a whole, converted t
 - [x] Drawing to token: select something you drew and drop an actor from the sidebar on it
 - [x] Scatter brush: trees, pines, bushes, grass, rocks and rubble with random size and rotation
 - [x] Dungeon tool: corridors and rooms that join up, with walls around the outside only
+- [x] Travel tool: move the ground under the tokens, for chases and journeys, with layers that repeat
 
 **A drawn monster is still a monster.** The token comes from the actor, with its name, hit points, vision and everything else. Only its picture and size come from the drawing. The actor itself and its other tokens stay as they are.
 
 - The token is whole squares large, or half a square if it is tiny, because movement and range count in squares. The picture on it keeps the exact size and shape it was drawn in.
 - Walls follow the same rule as when deleting paint: while *Walls* is on, those inside the selection go too, otherwise they stay. They don't travel with the token. For a ship or a wagon, modules like Token Attacher do that.
 - The picture is a file, and Foundry can't delete files. The same drawing used twice is one file.
+
+**The ground moves, not the vehicle.** Something stays and the world goes past it. That covers chases, ships, trains and falling down a shaft, whatever the rules say about speed. So there is one action, dragging the ground, and nothing about rounds or speeds. A layer either stays (locked), passes by, or repeats. It is not meant for vehicles that split up or circle each other, which need a large map.
+
+- Nothing is ever deleted for leaving the map. The panel says what is out there and can remove it.
+- A layer that repeats is saved once, and its copies are only drawn. Making the edges meet is up to the GM.
+- Walls and tokens go past once. They don't repeat.
 
 ## 0.7: Memory and drawing tablets
 
