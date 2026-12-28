@@ -32,6 +32,8 @@ export type Piece = ThingPiece | StampPiece;
 export type ScatterOp = StrokeOp & { brush: "scatter"; mix: Piece[] };
 
 export const isScatter = (op: Op): op is ScatterOp => op.k === "stroke" && op.brush === "scatter";
+/** Was it scattered before there was a mix? No version was released with that, so it is only kept from doing harm. */
+export const isOutdated = (op: Op): boolean => isScatter(op) && !Array.isArray(op.mix);
 export const isThing = (piece: Piece): piece is ThingPiece => "thing" in piece;
 
 export interface Item {

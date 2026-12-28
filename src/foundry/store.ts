@@ -1,4 +1,5 @@
 import { isCopy } from "../core/ground";
+import { isOutdated } from "../core/mix";
 import { applyPatches, PatchQueue, type Patch } from "../core/patch";
 import type { PaintDoc } from "../core/types";
 import { MODULE_ID, t } from "./constants";
@@ -191,7 +192,9 @@ export class PaintStore {
     const saved = this.scene.flags[MODULE_ID];
     const copy = <T extends object>(from: Record<string, T> | undefined): Record<string, T> =>
       Object.fromEntries(Object.entries(from ?? {}).map(([id, value]) => [id, { ...value }]));
-    return { layers: copy(saved?.layers), ops: copy(saved?.ops) };
+    const ops = copy(saved?.ops);
+    for (const layer of Object.values(ops)) for (const id in layer) if (isOutdated(layer[id]!)) delete layer[id];
+    return { layers: copy(saved?.layers), ops };
   }
 
   #apply(all: Patch[]): Patch[] {
