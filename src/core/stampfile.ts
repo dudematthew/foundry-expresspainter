@@ -1,4 +1,5 @@
 import type { Clip } from "./clip";
+import { isScatter, isThing, type Piece } from "./mix";
 import { prepareOp } from "./prepare";
 import type { Op, Paint } from "./types";
 
@@ -17,7 +18,8 @@ export const packStamps = (stamps: readonly Packed[], files: Record<string, stri
 const pathOf = (paint: Paint | undefined): string[] => (paint && /^(img|pic):/.test(paint) ? [paint.slice(4)] : []);
 
 /** The pictures that something needs. */
-export const filesIn = (op: Op): string[] => (op.k === "stroke" ? pathOf(op.paint) : [...pathOf(op.fill), ...pathOf(op.line)]);
+export const filesIn = (op: Op): string[] =>
+  isScatter(op) ? op.mix.flatMap((piece) => (isThing(piece) ? pathOf(piece.paint) : piece.ops.flatMap(filesIn))) : (op.k === "stroke" ? pathOf(op.paint) : [...pathOf(op.fill), ...pathOf(op.line)]);
 
 /** The same thing, with its pictures in another place. */
 export function withFiles<T extends Op>(op: T, places: ReadonlyMap<string, string>): T {
@@ -25,6 +27,11 @@ export function withFiles<T extends Op>(op: T, places: ReadonlyMap<string, strin
     const [path] = pathOf(paint);
     return path ? paint.slice(0, 4) + (places.get(path) ?? path) : paint;
   };
+  if (isScatter(op)) {
+    const mix = op.mix.map((piece): Piece =>
+      isThing(piece) ? { ...piece, paint: moved(piece.paint) } : { ...piece, ops: piece.ops.map((op) => withFiles(op, places)) });
+    return { ...op, mix };
+  }
   if (op.k === "stroke") return { ...op, paint: moved(op.paint) };
   return { ...op, ...(op.fill && { fill: moved(op.fill) }), ...(op.line && { line: moved(op.line) }) };
 }
@@ -62,12 +69,17 @@ function isStamp(v: unknown): v is Packed {
   );
 }
 
+const isPiece = (v: unknown): boolean =>
+  isRecord(v) && ["w", "h", "share"].every((key) => Number.isFinite(v[key])) &&
+  (typeof v.thing === "string" ? typeof v.paint === "string" : Array.isArray(v.ops) && v.ops.every(isOp));
+
 function isOp(v: unknown): v is Op {
   if (!isRecord(v) || typeof v.pts !== "string" || !["t", "a", "soft"].every((key) => Number.isFinite(v[key]))) return false;
   if (!["dx", "dy", "r"].every((key) => v[key] === undefined || Number.isFinite(v[key]))) return false;
   if (!["fill", "line", "text", "font"].every((key) => v[key] === undefined || typeof v[key] === "string")) return false;
   if (v.k === "stroke" ? !Number.isFinite(v.size) || typeof v.paint !== "string" : v.k !== "shape" || !Number.isFinite(v.width)) return false;
-  if (v.seed !== undefined && !Number.isFinite(v.seed)) return false;
+  if (!["seed", "vary", "angle", "turn"].every((key) => v[key] === undefined || Number.isFinite(v[key]))) return false;
+  if (v.brush === "scatter" ? !(Array.isArray(v.mix) && v.mix.every(isPiece)) : v.mix !== undefined) return false;
   if (v.cuts !== undefined && !(Array.isArray(v.cuts) && v.cuts.every(isOp))) return false;
   try {
     const { x, y, w, h } = prepareOp("", v as unknown as Op).bounds;

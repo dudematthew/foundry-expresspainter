@@ -1,7 +1,8 @@
 import { fontOf, scratchContext, type Palette } from "./materials";
-import { isErase, isFrame, isScatter, isText, type PreparedOp } from "./prepare";
-import { drawScattered, LARGEST, scatteredAt } from "./scatter";
-import { boundsOf, overlap, pad } from "./rect";
+import { drawingsOf, isErase, isFrame, isText, paintsOf, type PreparedOp } from "./prepare";
+import { acrossOf, isScatter, isThing, itemsOf, type StampPiece } from "./mix";
+import { drawingOf, drawScattered } from "./scatter";
+import { boundsOf, overlap, pad, union } from "./rect";
 import type { Rect } from "./types";
 
 const scratches: Record<string, CanvasRenderingContext2D> = {};
@@ -80,7 +81,7 @@ export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box:
     paint(ctx, prepared, "#000", prepared.render, pixels);
   } else if (isText(op)) {
     write(ctx, prepared, box, pixels);
-  } else if (isScatter(op) && !box.flat) {
+  } else if (isScatter(op)) {
     scatter(ctx, prepared, box, pixels);
   } else if (op.k === "stroke") {
     paint(ctx, prepared, box.style(op.paint, op.brush), prepared.render, pixels);
@@ -95,23 +96,67 @@ export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box:
   ctx.restore();
 }
 
+/** A stamp as a picture. Drawing all its strokes again for each of hundreds would take seconds. */
+interface Sprite {
+  canvas: HTMLCanvasElement | OffscreenCanvas;
+  /** What part of the stamp it shows. */
+  area: Rect;
+}
+const sprites = new WeakMap<Palette, Map<string, Sprite>>();
+const keys = new WeakMap<StampPiece, string>();
+const MOST_SPRITES = 24;
+const LARGEST_SPRITE = 2048;
+
+function spriteOf(piece: StampPiece, scale: number, box: Palette): Sprite | null {
+  const drawings = drawingsOf(piece);
+  if (!drawings.length) return null;
+  const area = drawings.map(({ bounds }) => bounds).reduce(union);
+  const fitted = Math.min(scale, LARGEST_SPRITE / Math.max(area.w, area.h));
+  let known = sprites.get(box);
+  if (!known) sprites.set(box, (known = new Map()));
+  let name = keys.get(piece);
+  if (!name) keys.set(piece, (name = JSON.stringify(piece.ops)));
+  const key = `${fitted.toFixed(3)} ${name}`;
+  let sprite = known.get(key);
+  if (!sprite) {
+    const ctx = scratchContext(Math.max(1, Math.ceil(area.w * fitted)), Math.max(1, Math.ceil(area.h * fitted)));
+    ctx.setTransform(fitted, 0, 0, fitted, -area.x * fitted, -area.y * fitted);
+    for (const drawing of drawings) drawOp(ctx, drawing, box);
+    sprite = { canvas: ctx.canvas, area: { ...area, w: ctx.canvas.width / fitted, h: ctx.canvas.height / fitted } };
+    // It isn't complete as long as one of its textures is loading.
+    if (piece.ops.flatMap(paintsOf).some((paint) => !box.style(paint))) return sprite;
+  }
+  // The ones used last stay.
+  known.delete(key);
+  known.set(key, sprite);
+  if (known.size > MOST_SPRITES) known.delete(known.keys().next().value!);
+  return sprite;
+}
+
 /** Draw the things of a scatter stroke, as far as they are on this canvas. */
-function scatter(ctx: CanvasRenderingContext2D, { op, local }: PreparedOp, box: Palette, pixels: Rect | null): void {
+function scatter(ctx: CanvasRenderingContext2D, { op, local, reach }: PreparedOp, box: Palette, pixels: Rect | null): void {
   if (!isScatter(op) || !pixels) return;
-  const style = box.style(op.paint, op.brush);
-  if (!style) return; // Still loading.
-  const transform = ctx.getTransform();
-  const { a, b, c, d, e, f } = transform;
-  const reach = op.size * LARGEST * Math.hypot(a, b) * 0.65;
-  // They overlap, so something half-transparent has to be put together first.
-  const target = op.a < 1 ? scratchFor("mask", ctx, transform, pixels) : ctx;
-  target.lineJoin = target.lineCap = "round";
-  local.forEach((point, i) => {
-    const [x, y] = [a * point.x + c * point.y + e, b * point.x + d * point.y + f];
-    if (x < pixels.x - reach || y < pixels.y - reach || x > pixels.x + pixels.w + reach || y > pixels.y + pixels.h + reach) return;
-    drawScattered(target, scatteredAt(point, i, op.seed ?? 0, op.thing, op.size), style, Math.atan2(b, a));
-  });
-  if (target !== ctx) layOver(ctx, target, pixels);
+  const { a, b, c, d, e, f } = ctx.getTransform();
+  const far = reach * Math.hypot(a, b);
+  // Good enough for the largest of them, with some to spare as turning a picture softens it a little.
+  const sharp = Math.hypot(a, b) * (op.size / acrossOf(op)) * (1 + (op.vary ?? 0)) * 1.5;
+  for (const { item: { piece, scale, angle, seed }, at } of itemsOf(op, local)) {
+    const [x, y] = [a * at.x + c * at.y + e, b * at.x + d * at.y + f];
+    if (x < pixels.x - far || y < pixels.y - far || x > pixels.x + pixels.w + far || y > pixels.y + pixels.h + far) continue;
+    if (isThing(piece)) {
+      const style = box.style(piece.paint);
+      if (style) drawScattered(ctx, drawingOf(at, piece.thing, piece.w * scale, angle, seed), style, Math.atan2(b, a));
+      continue;
+    }
+    ctx.save();
+    ctx.translate(at.x, at.y);
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    const sprite = spriteOf(piece, sharp, box);
+    ctx.imageSmoothingQuality = "medium";
+    if (sprite) ctx.drawImage(sprite.canvas, sprite.area.x, sprite.area.y, sprite.area.w, sprite.area.h);
+    ctx.restore();
+  }
 }
 
 /** Lines of text, compared with the size of the letters. */

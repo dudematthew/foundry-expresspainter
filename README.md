@@ -81,7 +81,17 @@ Trees and wrecks pass by once, and stay saved beyond the edge in case you turn b
 
 **Filling.** Press K and click: the inside of an outline, a floor between two lines, or the open map. The fill goes under the lines around it. Outlines you draw by hand don't have to close, and if the fill would run out through a doorway, it stops there. What counts is what you see, so lines on other layers stop it too, and so do walls while *Walls* is on. Clicking a floor with another texture replaces it.
 
-**Scattering.** *Scatter* is one of the brushes: trees, pines, bushes, grass, rocks or rubble, each with its own size, shape and rotation. Click for a single one, or drag for many. *Spread* is how far from the pointer they land and *Density* how close together. Going over the same spot again fills the gaps and then stops. Any color or texture works, and every kind remembers its own. The bucket paints the ground under them.
+**Scattering.** Choose *Scatter* in the Stamp tool, or press T again, and drag to spread stamps like paint. Click several stamps to mix them, and set how often each one comes up. Six kinds of nature are built in, from trees to rubble. Each is drawn a little differently every time and can have any color or texture.
+
+| Setting | What it does |
+| --- | --- |
+| Width | How wide the brush is (Shift+wheel). At 0 they land in single file, for a fence or a row of torches |
+| Density | How close together. Large stamps get more room than small ones |
+| Size, Vary size | How large they are, and how different from each other |
+| Angle, Vary angle | How far they are turned, and how much of that is up to chance |
+| Follow the line | Each one turns the way you draw, for tracks and hedges |
+
+A click puts down the one you see under the pointer. Going over the same spot fills the gaps and then stops, and Shift+click goes in a straight line from the last one. A stroke is one thing on the layer: undo takes it back as a whole, and you can erase, move or cut it like paint. With *Walls* on, stamps bring their walls. The bucket paints the ground under them.
 
 **Painting inside an area.** Select something and press Q, or the brush button in the panel. From then on, brushes, the eraser, shapes and the bucket only have an effect inside the dashed line. Q or Escape ends that, and V turns the area into a normal selection again.
 

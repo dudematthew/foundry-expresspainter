@@ -1,6 +1,6 @@
 /** Everything in src/core is plain TypeScript: no Foundry, no PIXI. That keeps it testable and portable. */
 
-import type { Thing } from "./scatter";
+import type { Piece } from "./mix";
 
 export interface Point {
   x: number;
@@ -52,10 +52,18 @@ export interface StrokeOp extends BaseOp {
   size: number;
   /** Hand stabilisation 0..1. */
   smooth: number;
-  /** What the scatter brush draws. Then `pts` isn't a line but the place of each one, and `size` is theirs. */
-  thing?: Thing;
+  /**
+   * For scattered stamps, see mix.ts. Then `pts` isn't a line but the place of each one, `size` is how far across the
+   * largest can be, and `paint` is empty as they have their own.
+   */
+  mix?: Piece[];
   /** Makes each stroke look different, and the same for everyone. */
   seed?: number;
+  /** How much their size varies: 1 is from half to double. */
+  vary?: number;
+  /** How far they are turned, and how far at random on top of that, where 1 is any way at all. */
+  angle?: number;
+  turn?: number;
 }
 
 export interface ShapeOp extends BaseOp {

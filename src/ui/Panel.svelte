@@ -5,7 +5,6 @@
   import PaintPicker from "./PaintPicker.svelte";
   import Slider from "./Slider.svelte";
   import StampPicker from "./StampPicker.svelte";
-  import ThingPicker from "./ThingPicker.svelte";
   import WallSwitch from "./WallSwitch.svelte";
   import { isFreehand, options, scattering, sizeKey, view, WIDEST } from "./state.svelte";
 
@@ -16,7 +15,6 @@
     ["ink", "fa-pen-nib"],
     ["marker", "fa-paint-roller"],
     ["chalk", "fa-scribble"],
-    ["scatter", "fa-trees"],
   ] as const;
 
   const SELECTS = [
@@ -27,6 +25,11 @@
   const DIGS = [
     ["corridor", "fa-route"],
     ["room", "fa-square"],
+  ] as const;
+
+  const STAMPING = [
+    ["place", "fa-stamp"],
+    ["scatter", "fa-trees"],
   ] as const;
 
   const OPENINGS = [
@@ -45,8 +48,6 @@
   const { FontConfig } = foundry.applications.settings.menus as unknown as { FontConfig: { getAvailableFonts(): string[] } };
   const fonts = $derived([...new Set([...FontConfig.getAvailableFonts(), options.textFont])].sort());
 
-  const scatter = $derived(scattering());
-
   const hasFill = $derived(view.tool !== "line");
   const editing = $derived(hasFill ? view.well : "line");
 
@@ -60,7 +61,7 @@
 </script>
 
 <section class="tool">
-  {#if view.stencil && !["move", "stamp", "door", "text", "dungeon", "travel"].includes(view.tool)}
+  {#if view.stencil && (scattering() || !["move", "stamp", "door", "text", "dungeon", "travel"].includes(view.tool))}
     <div class="stencil" role="status">
       <span>{t("Stencil.On")}</span>
       <button type="button" data-tooltip={t("Stencil.offHint")} onclick={() => painter.toggleStencil()}>{t("Stencil.Off")}</button>
@@ -75,12 +76,7 @@
         </button>
       {/each}
     </div>
-    {#if options.brush === "scatter"}
-      <ThingPicker />
-      <PaintPicker {painter} bind:value={options.scatter[options.thing].paint} />
-    {:else}
-      <PaintPicker {painter} bind:value={options.paint} />
-    {/if}
+    <PaintPicker {painter} bind:value={options.paint} />
   {:else if view.tool === "move"}
     <div class="segments" role="radiogroup" aria-label={t("Move.How")}>
       {#each SELECTS as [kind, icon] (kind)}
@@ -150,7 +146,15 @@
       <label data-tooltip={t("Text.outlineHint")}><input type="checkbox" bind:checked={options.textOutline} />{t("Shape.line")}</label>
     </div>
   {:else if view.tool === "stamp"}
-    <StampPicker />
+    <div class="segments" role="radiogroup" aria-label={t("Stamping.Label")}>
+      {#each STAMPING as [how, icon] (how)}
+        <button type="button" role="radio" aria-checked={options.stamping === how} class={{ on: options.stamping === how }}
+          data-tooltip={t(`Stamping.${how}Hint`)} onclick={() => painter.setStamping(how)}>
+          <i class="fa-solid {icon}" inert></i><span>{t(`Stamping.${how}`)}</span>
+        </button>
+      {/each}
+    </div>
+    <StampPicker {painter} />
   {:else if view.tool !== "eraser" && view.tool !== "travel"}
     {#if view.tool === "dungeon"}
       <div class="segments" role="radiogroup" aria-label={t("Dungeon.Label")}>
@@ -192,22 +196,18 @@
       {/if}
       <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" />
     {/if}
-    {#if scatter}
-      <Slider label={t("Option.spread")} bind:value={scatter.spread} min={0} max={8} curve percent />
-      <Slider label={t("Option.density")} bind:value={scatter.density} min={0} max={1} percent />
-    {/if}
     {#if view.tool !== "eraser" && view.tool !== "fill" && view.tool !== "text"}
       <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
     {/if}
-    {#if view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon" && !scatter}
+    {#if view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon"}
       <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
     {/if}
-    {#if (isFreehand() && !scatter) || view.tool === "free"}
+    {#if isFreehand() || view.tool === "free"}
       <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent />
     {/if}
   {/if}
 
-  {#if !isFreehand() && view.tool !== "free" && view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon"}
+  {#if !isFreehand() && view.tool !== "free" && view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon" && !scattering()}
     <div class="checks">
       <label data-tooltip={t("Option.snapHint")}><input type="checkbox" bind:checked={options.snap} />{t("Option.snap")}</label>
       {#if view.tool === "move"}
@@ -218,7 +218,7 @@
     </div>
   {/if}
   {#if !look || view.tool !== "move"}
-    <p class="tip">{t(`Tip.${view.tool === "move" && options.whole ? "whole" : scatter ? "scatter" : view.tool}`)}</p>
+    <p class="tip">{t(`Tip.${view.tool === "move" && options.whole ? "whole" : scattering() ? "scatter" : view.tool}`)}</p>
   {/if}
 </section>
 

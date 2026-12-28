@@ -21,7 +21,7 @@
       "move": "Drag around any part of the picture, then drag it somewhere else. Alt+drag copies it, Delete erases it, and the handles resize and turn. Ctrl+drag moves the whole layer.",
       "whole": "Click a stroke or shape to move it or change its color. Shift+click or Shift+drag selects several, Alt+drag copies, Ctrl+drag moves the whole layer.",
       "brush": "Shift+wheel changes size. Shift+click draws a straight line from the last stroke. Alt+click takes a color from the map.",
-      "scatter": "Click for a single one, or drag for many. Going over the same spot fills the gaps. Shift+wheel changes size.",
+      "scatter": "Choose one or more stamps, then drag to spread them, or click for a single one. Going over the same spot fills the gaps. Shift+wheel changes the width of the brush.",
       "eraser": "Erases on the selected layer only. Shift+wheel changes size.",
       "line": "Alt locks the angle. Shift ignores the grid.",
       "rect": "Alt makes a square. Shift ignores the grid.",
@@ -59,6 +59,8 @@
       "back": "Take back a corner",
       "place": "Place",
       "turnStamp": "Turn",
+      "placeOr": "Place or scatter",
+      "scatter": "Scatter",
       "put": "Put into a wall, one square wide",
       "wide": "Choose the width",
       "ground": "Move the ground",
@@ -112,9 +114,7 @@
       "marker": "Paint",
       "markerHint": "Even width, for terrain, roads and rivers",
       "chalk": "Chalk",
-      "chalkHint": "Rough, dusty line",
-      "scatter": "Scatter",
-      "scatterHint": "Trees, rocks and more, each one a little different"
+      "chalkHint": "Rough, dusty line"
     },
     "Dungeon": {
       "Label": "What to dig",
@@ -124,8 +124,28 @@
       "roomHint": "Drag from one corner to the other. U switches to corridors",
       "width": "Width"
     },
+    "Stamping": {
+      "Label": "How to put down stamps",
+      "place": "Place",
+      "placeHint": "Put down one with every click",
+      "scatter": "Scatter",
+      "scatterHint": "Spread many like a brush, as different from each other as you like (T again)"
+    },
+    "Scatter": {
+      "Mix": "What to scatter",
+      "share": "How often",
+      "leaveOut": "Leave this one out",
+      "width": "Width",
+      "squares": "sq",
+      "density": "Density",
+      "vary": "Vary size",
+      "angle": "Angle",
+      "turn": "Vary angle",
+      "follow": "Follow the line",
+      "followHint": "Turn each one the way you draw, for tracks, fences or hedges"
+    },
     "Thing": {
-      "Label": "What to scatter",
+      "Label": "Nature",
       "tree": "Trees",
       "pine": "Pines",
       "bush": "Bushes",
@@ -162,7 +182,7 @@
     "Stamp": {
       "Name": "Stamp {n}",
       "Heading": "Stamps",
-      "None": "No stamps yet. Select something with Select and move, then press the stamp button there.",
+      "None": "No stamps of your own yet. Select something with Select and move, then press the stamp button there.",
       "rename": "Name of the stamp",
       "remove": "Delete this stamp",
       "exportOne": "Save this stamp as a file",
@@ -198,8 +218,6 @@
     "Option": {
       "size": "Size",
       "lineWidth": "Outline",
-      "spread": "Spread",
-      "density": "Density",
       "opacity": "Opacity",
       "soft": "Soft edge",
       "smooth": "Smoothing",

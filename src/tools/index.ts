@@ -6,6 +6,7 @@ import { FillTool } from "./fill";
 import { FreehandTool } from "./freehand";
 import { MoveTool } from "./move";
 import { DragShapeTool, FreeShapeTool, PolygonTool } from "./shapes";
+import { ScatterTool } from "./scatter";
 import { StampTool } from "./stamp";
 import { TextTool } from "./text";
 import { TravelTool } from "./travel";
@@ -19,6 +20,8 @@ interface ToolEntry {
 }
 
 /** What the first tool turns into while "Whole strokes" is ticked. */
+/** Puts stamps down like a brush, in place of the usual Stamp tool. */
+export const createScatterTool = (easel: Easel): Tool => new ScatterTool(easel);
 export const createStrokeTool = (easel: Easel): Tool => new MoveTool(easel);
 
 /** Every tool, in toolbar order. Add an entry (and its two texts in lang/en.json) and it shows up everywhere. */

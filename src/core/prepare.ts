@@ -2,7 +2,7 @@ import { getStroke, getStrokePoints } from "perfect-freehand";
 import { decodePoints } from "./codec";
 import { outlinesOf, ringThrough } from "./lattice";
 import { placementOf, rectToLocal, toWorld, type Placement } from "./placement";
-import { LARGEST, outlineAt, scatteredAt } from "./scatter";
+import { isScatter, itemsOf, isThing, type StampPiece } from "./mix";
 import { boundsOf, inPolygon, intersects, overlap, pad, segmentHits } from "./rect";
 import type { BrushKind, Op, Paint, Point, Rect, ShapeOp, StrokeOp } from "./types";
 
@@ -76,7 +76,7 @@ function framed(item: PreparedOp): PreparedOp {
 
 /** How far something visibly reaches from its line. */
 export const halfWidth = ({ op, blur }: Pick<PreparedOp, "op" | "blur">): number =>
-  (op.k === "stroke" ? (op.size / 2) * (isScatter(op) ? 1.1 : 1) : op.line ? op.width / 2 : 0) + blur;
+  (op.k === "stroke" ? (op.size / 2) * (isScatter(op) ? 0.8 : 1) : op.line ? op.width / 2 : 0) + blur;
 
 const once = <T>(make: () => T): (() => T) => {
   let made: T | undefined;
@@ -87,10 +87,14 @@ function prepareStroke(op: StrokeOp, points: Point[], finished: boolean): Drawn 
   if (isScatter(op)) {
     const path = once(() => {
       const all = new Path2D();
-      points.forEach((point, i) => outlineAt(scatteredAt(point, i, op.seed ?? 0, op.thing, op.size), all));
+      for (const { item: { piece: { w, h }, scale, angle }, at } of itemsOf(op, points)) {
+        const oval = new Path2D();
+        oval.ellipse(at.x, at.y, (w / 2) * scale, (h / 2) * scale, angle, 0, Math.PI * 2);
+        all.addPath(oval);
+      }
       return all;
     });
-    return { local: points, closed: false, reach: op.size * LARGEST * 0.65 + 1, blur: 0, render: "fill", lineWidth: 0, path };
+    return { local: points, closed: false, reach: op.size / 2 + 1, blur: 0, render: "fill", lineWidth: 0, path };
   }
   const blur = op.size * 0.22 * op.soft;
   const size = Math.max(op.size - blur * 2, 0.5);
@@ -207,14 +211,20 @@ export function sameOp(a: Op, b: Op): boolean {
   return a.t === b.t && (a.dx ?? 0) === (b.dx ?? 0) && a.pts === b.pts && plain(a) === plain(b);
 }
 
-/** Many things with nothing in between, instead of a line. */
-export const isScatter = (op: Op): op is StrokeOp & { brush: "scatter" } => op.k === "stroke" && op.brush === "scatter";
+const drawings = new WeakMap<StampPiece, PreparedOp[]>();
+
+/** A stamp of a scatter stroke, ready to be drawn. */
+export function drawingsOf(piece: StampPiece): PreparedOp[] {
+  let made = drawings.get(piece);
+  if (!made) drawings.set(piece, (made = piece.ops.map((op, i) => prepareOp(String(i), op))));
+  return made;
+}
 
 export const isErase = (op: Op): boolean => !!op.erase;
 
 /** Everything that has to be loaded before something can be drawn. For text that includes the font, as `font:<name>`. */
 export const paintsOf = (op: Op): Paint[] =>
-  op.erase ? [] : op.k === "stroke" ? [op.paint] : [op.fill, op.line, op.text && `font:${op.font}`].filter((p) => !!p) as Paint[];
+  isScatter(op) ? op.mix.flatMap((piece) => (isThing(piece) ? [piece.paint] : piece.ops.flatMap(paintsOf))) : op.erase ? [] : op.k === "stroke" ? [op.paint] : [op.fill, op.line, op.text && `font:${op.font}`].filter((p) => !!p) as Paint[];
 
 export const isText = (op: Op): op is ShapeOp & { text: string } => op.k === "shape" && !!op.text;
 

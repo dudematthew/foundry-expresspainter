@@ -1,7 +1,8 @@
 import { holeIn } from "./area";
 import { encodePoints } from "./codec";
 import { isPicture, scratchContext, type Palette } from "./materials";
-import { isErase, isScatter, isText, type PreparedOp } from "./prepare";
+import { isScatter } from "./mix";
+import { isErase, isText, type PreparedOp } from "./prepare";
 import { drawOp } from "./rasterize";
 import { intersects } from "./rect";
 import { closeHoles, distances, growUnder, outlineOf, regionAt, touchesEdge } from "./region";

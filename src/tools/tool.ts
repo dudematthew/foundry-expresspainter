@@ -1,3 +1,5 @@
+import type { ScatterOp } from "../core/mix";
+import type { Wall } from "../core/wallcut";
 import type { DocChange } from "../foundry/scene-docs";
 import type { Clip } from "../core/clip";
 import type { Trip } from "../core/ground";
@@ -19,8 +21,8 @@ export interface Easel {
   begin(erasing: boolean): boolean;
   /** Show work in progress. `dirty` is the part that changed, if the tool knows. */
   show(op: OpDraft, points: Point[], dirty?: Rect): void;
-  /** Keep the work. With walls switched on, shapes get walls and the eraser cuts them. */
-  commit(op: OpDraft, points: Point[]): void;
+  /** Keep the work, with these walls if it has some of its own. With walls switched on, shapes get walls and the eraser cuts them. */
+  commit(op: OpDraft, points: Point[], walls?: Wall[]): void;
   /** Throw the work in progress away. */
   discard(): void;
   /** @param halves  Also snap to the middle of squares and their sides, as Foundry does with tiles. */
@@ -96,6 +98,20 @@ export interface Stamping {
   show(at: Point, angle: number, free: boolean): void;
   hide(): void;
   put(at: Point, angle: number, free: boolean): void;
+  /** What a scatter stroke starts with. Null if nothing is chosen. */
+  load(): Load | null;
+  /** The next one shall be another. */
+  shuffle(): void;
+}
+
+/** A brush full of stamps. */
+export interface Load {
+  op: Omit<ScatterOp, "t" | "pts">;
+  /** How wide the brush is, and the most room one of them can need. */
+  width: number;
+  most: number;
+  /** The walls that come with them. */
+  walls(points: readonly Point[]): Wall[];
 }
 
 type Ids = ReadonlySet<string>;

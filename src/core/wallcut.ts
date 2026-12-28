@@ -1,6 +1,7 @@
-import { apply, type Matrix } from "./placement";
+import { apply, toWorld, type Matrix } from "./placement";
 import { isPicture } from "./materials";
-import { halfWidth, isErase, isFrame, isScatter, isText, type PreparedOp } from "./prepare";
+import { isScatter, isThing, itemsOf, matrixOf } from "./mix";
+import { halfWidth, isErase, isFrame, isText, type PreparedOp } from "./prepare";
 import { boundsOf, inPolygon, isDeepIn, isIn, pad, segmentHits } from "./rect";
 import type { Point, Rect } from "./types";
 import type { Segment } from "./walls";
@@ -258,7 +259,15 @@ export function following(c: Segment, from: Segment, to: Segment): Segment {
 export function zonesOf(item: PreparedOp, slack: number): Zone[] {
   const { op, spine, closed, extent, cuts } = item;
   // Nobody thinks of a label or a bush as something that stands on a wall.
-  if (isErase(op) || isText(op) || isScatter(op)) return [];
+  if (isErase(op) || isText(op)) return [];
+  if (isScatter(op)) {
+    return itemsOf(op, item.local).flatMap(({ item: found, at: p }) => {
+      const { piece } = found;
+      if (isThing(piece) || !piece.walled) return [];
+      const [x, y, matrix] = [piece.w / 2 + slack, piece.h / 2 + slack, matrixOf(found, p)];
+      return [{ outline: [[-x, -y], [x, -y], [x, y], [-x, y]].map(([x, y]) => toWorld(apply(matrix, { x: x!, y: y! }), item)) }];
+    });
+  }
   if (cuts.some(isFrame) || (op.k === "shape" && isPicture(op.fill))) return [{ outline: extent }];
   const edge = { line: closed ? [...spine, spine[0]!] : spine, reach: halfWidth(item) + slack };
   return op.k === "shape" && closed && op.fill ? [{ outline: spine }, edge] : [edge];

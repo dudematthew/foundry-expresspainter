@@ -3,7 +3,8 @@ import simplify from "simplify-js";
 import { isCut } from "./arrange";
 import { isPicture } from "./materials";
 import { toWorld } from "./placement";
-import { isErase, isScatter, isText, type PreparedOp } from "./prepare";
+import { isScatter } from "./mix";
+import { isErase, isText, type PreparedOp } from "./prepare";
 import type { Point, Rect } from "./types";
 
 export type Segment = [x1: number, y1: number, x2: number, y2: number];

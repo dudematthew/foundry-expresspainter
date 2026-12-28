@@ -1,4 +1,5 @@
 import type { Trip } from "../core/ground";
+import { isScatter } from "../core/mix";
 import type { Op } from "../core/types";
 import { SOCKET } from "./constants";
 
@@ -22,6 +23,17 @@ export interface Ground {
 
 export type LiveMessage = StrokeMessage | { scene: string; ground: Ground };
 
+/** The scatter stroke whose stamps the others have already. */
+let told = "";
+
+/** Stamps can be large, and they don't change while they are scattered, so they are sent only once. */
+function brief(message: LiveMessage): LiveMessage {
+  if ("ground" in message || !message.op || !isScatter(message.op)) return message;
+  if (told === message.id) return { ...message, op: { ...message.op, mix: [] } };
+  told = message.id;
+  return message;
+}
+
 const INTERVAL = 70;
 let last = 0;
 let timer = 0;
@@ -36,7 +48,7 @@ export function sendLive(message: LiveMessage): void {
     return;
   }
   last = performance.now();
-  game.socket.emit(SOCKET, message);
+  game.socket.emit(SOCKET, brief(message));
 }
 
 /** Don't send what was still waiting: the finished stroke is about to be saved. */

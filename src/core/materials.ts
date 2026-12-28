@@ -1,5 +1,5 @@
 import { fitting } from "./ground";
-import { randomFrom } from "./scatter";
+import { randomFrom } from "./mix";
 import type { BrushKind, Paint, Rect } from "./types";
 
 export interface Material {

@@ -4,18 +4,19 @@ import { hexOf, isPicture, PaintBox, scratchContext } from "../core/materials";
 import { applyPatches, DELETE, dropLayer, dropOps, setField, setLayer, setOp, type Patch } from "../core/patch";
 import { isErase, paintsOf, prepareOp, sameOp, type PreparedOp } from "../core/prepare";
 import { byOrder } from "../core/surface";
-import { intersects, pad } from "../core/rect";
+import { inPolygon, intersects, pad } from "../core/rect";
 import { mayErase } from "../core/arrange";
 import { tidy } from "../core/tidy";
 import type { Well } from "../core/recolor";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
+import { isScatter, type Piece } from "../core/mix";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
-import { cutWalls, wallsOn, zonesOf, type CutWalls } from "../core/wallcut";
+import { cutWalls, wallsOn, zonesOf, type CutWalls, type Wall } from "../core/wallcut";
 import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
-import { createStrokeTool, isToolName, TOOLS } from "../tools";
+import { createScatterTool, createStrokeTool, isToolName, TOOLS } from "../tools";
 import type { Easel, OpDraft, Tool } from "../tools/tool";
 import { PainterPanel } from "../ui/panel";
-import { isFreehand, options, scattering, sizeKey, stepSize, view, type ToolName } from "../ui/state.svelte";
+import { isFreehand, naturalStamp, options, scattering, sizeKey, stepSize, view, type ToolName, type ToolOptions } from "../ui/state.svelte";
 import { Arranger, type ArrangerHost } from "./arranger";
 import { LAYER_NAME, MODULE_ID, t } from "./constants";
 import { flattenLayer, layerToTile, layerToWalls, mergeLayers, newWalls } from "./convert";
@@ -50,7 +51,9 @@ interface Remembered {
 }
 
 /** Tools that can be limited to an area. The others deal with whole things, which would only be cut to pieces. */
-const LIMITED: readonly ToolName[] = ["brush", "eraser", "line", "rect", "ellipse", "polygon", "free", "fill"];
+const PAINTING: readonly ToolName[] = ["brush", "eraser", "line", "rect", "ellipse", "polygon", "free", "fill"];
+/** The tools that a stencil has an effect on. */
+const isLimited = (): boolean => PAINTING.includes(view.tool) || scattering();
 
 const isEraser = (op: OpDraft): boolean => op.k === "stroke" && !!op.erase;
 
@@ -75,6 +78,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     Object.entries(TOOLS).map(([name, entry]) => [name, entry.create(this)]),
   ) as unknown as Record<string, Tool>;
   readonly #strokes = createStrokeTool(this);
+  readonly #scatter = createScatterTool(this);
   #panel: PainterPanel | null = null;
   #store: PaintStore | null = null;
   #draft: Draft | null = null;
@@ -169,6 +173,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   get #tool(): Tool | undefined {
+    if (scattering()) return this.#scatter;
     return view.tool === "move" && options.whole ? this.#strokes : this.#tools[view.tool];
   }
 
@@ -336,8 +341,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       this.#limit(null);
       this.#tool?.choose?.(outline);
     }
-    if (LIMITED.includes(view.tool)) this.#lastTool = view.tool;
-    this.items.limit(LIMITED.includes(view.tool) ? this.#stencil : null);
+    if (isLimited()) this.#lastTool = view.tool;
+    this.items.limit(isLimited() ? this.#stencil : null);
     view.sampling = false;
     if (view.tool === "stamp") void stamps.load();
     // There is nothing to put a door into as long as you can't see the walls.
@@ -422,6 +427,16 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     options.whole = whole;
   }
 
+  /** Put stamps down one by one or scatter them. What is in hand already is what you want to scatter. */
+  setStamping(how: ToolOptions["stamping"]): void {
+    if (options.stamping === how) return;
+    this.cancel();
+    const { stamp, mix } = options;
+    options.stamping = how;
+    if (how === "scatter" && stamp && !(stamp in mix)) options.mix = { [stamp]: 1 };
+    this.onToolChange();
+  }
+
   /* ----------------------------------------- Stencil ----------------------------------------- */
 
   /** Painting only has an effect inside this. */
@@ -465,13 +480,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       this.startSampling();
       return true;
     }
-    if (!this.busy && view.tool === "stamp" && options.stamp) {
+    if (!this.busy && view.tool === "stamp" && !scattering() && options.stamp) {
       // Put the stamp away, as it would otherwise hang from the pointer until another tool is chosen.
       options.stamp = null;
       this.stamp.hide();
       return true;
     }
-    if (!this.busy && this.#stencil && LIMITED.includes(view.tool)) return this.toggleStencil();
+    if (!this.busy && this.#stencil && isLimited()) return this.toggleStencil();
     if (!this.busy && !this.#tool?.selected) return false;
     const before = this.busy ? null : this.#remembered();
     this.cancel();
@@ -519,7 +534,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   cancel(): void {
-    for (const tool of [...Object.values(this.#tools), this.#strokes]) tool.cancel();
+    for (const tool of [...Object.values(this.#tools), this.#strokes, this.#scatter]) tool.cancel();
   }
 
   /* ------------------------------------- Selections that are gone ------------------------------------- */
@@ -578,7 +593,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   /** As in Photoshop, holding Alt turns the brush into an eyedropper. */
   #samples({ alt }: { alt: boolean }): boolean {
-    return !this.busy && (view.sampling || (alt && view.tool === "brush"));
+    return !this.busy && (view.sampling || (alt && (view.tool === "brush" || !!naturalStamp())));
   }
 
   #sample(at: Point): void {
@@ -599,7 +614,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     const shape = view.tool === "rect" || view.tool === "ellipse" || view.tool === "polygon" || view.tool === "free" || view.tool === "dungeon";
     if (view.tool === "text") options.textPaint = paint;
     else if (view.tool === "fill" || (shape && view.well === "fill")) Object.assign(options, { fill: paint, fillOn: true });
-    else if (scattering()) scattering()!.paint = paint;
+    else if (naturalStamp()) options.nature[naturalStamp()!] = paint;
     else Object.assign(options, { paint, ...(shape && { lineOn: true }) });
   }
 
@@ -633,13 +648,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#drawCursor();
   }
 
-  /** A ring the size of the brush, or around where it scatters things: dark and light, so it shows on any map. */
+  /** A ring the size of the brush, or around where stamps land: dark and light, so it shows on any map. */
   #drawCursor(): void {
     if (!this.#cursor || this.#cursor.destroyed) return;
     this.#cursor.clear();
-    if (!this.#pointerAt || !isFreehand() || view.sampling) return;
+    if (!this.#pointerAt || !(isFreehand() || scattering()) || view.sampling) return;
     const pixel = 1 / this.zoom;
-    const radius = Math.max(options.sizes[sizeKey()] * (0.5 + (scattering()?.spread ?? 0)), 1.5 * pixel);
+    const radius = Math.max((scattering() ? this.stamp.across : options.sizes[sizeKey()]) / 2, 1.5 * pixel);
     this.#cursor.position.set(this.#pointerAt.x + this.#origin.x, this.#pointerAt.y + this.#origin.y);
     this.#cursor.lineStyle(pixel, 0x000000, 0.7).drawCircle(0, 0, radius + pixel);
     this.#cursor.lineStyle(pixel, 0xffffff, 0.9).drawCircle(0, 0, radius);
@@ -708,7 +723,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     return cut.before.length ? cut : null;
   }
 
-  commit(draftOp: OpDraft, points: Point[]): void {
+  commit(draftOp: OpDraft, points: Point[], walls: Wall[] = []): void {
     const [draft, store] = [this.#draft, this.#store];
     this.#draft = null;
     if (!draft || !store) return;
@@ -723,7 +738,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     }
     if (isEraser(draftOp)) return this.#commitErasing(draft, store, op, this.#cutBy(draftOp, points));
     const segments = options.walls && op.k === "shape" ? wallsAlongLines([prepareOp(draft.id, op)], ALL_PAINTED, this.#wallTolerance) : [];
-    const after = newWalls(segments, store.docs.walls.values());
+    const own = this.#stencil ? walls.filter(({ c }) => inPolygon({ x: (c[0] + c[2]) / 2, y: (c[1] + c[3]) / 2 }, this.#stencil!)) : walls;
+    const after = [...newWalls(segments, store.docs.walls.values()), ...own];
     store.commit([setOp(draft.layer, draft.id, op)], after.length ? [{ type: "Wall", before: [], after }] : []);
   }
 
@@ -800,6 +816,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     return canvas.dimensions!.size / 16;
   }
 
+  #stamps: { id: string; mix: Piece[] } | null = null;
+
   /** A stroke in progress from another GM. */
   receive(message: LiveMessage): void {
     if (canvas.scene?.id !== message.scene || !this.#store) return;
@@ -810,6 +828,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     clearTimeout(this.#expiry.get(id));
     this.#expiry.delete(id);
     if (this.#store.doc.ops[layer]?.[id]) return; // Already saved, so this message is late.
+    // The stamps of a scatter stroke come only with its first message.
+    if (op && isScatter(op)) {
+      if (op.mix.length) this.#stamps = { id, mix: op.mix };
+      else if (this.#stamps?.id === id) op.mix = this.#stamps.mix;
+    }
     surface.setLive(id, op && prepareOp(id, op, undefined, false));
     if (op) this.#expiry.set(id, window.setTimeout(() => this.receive({ scene, layer, id, op: null }), LIVE_TIMEOUT));
   }

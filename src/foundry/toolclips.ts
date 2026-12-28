@@ -19,7 +19,7 @@ const HELP: Record<ToolName, ReadonlyArray<readonly [string, string]>> = {
   text: [["write", "click"], ["change", "clickText"], ["keep", "enter"], ["newline", "shiftEnter"], ["throw", "escape"], ["size", "shiftScroll"]],
   door: [["put", "click"], ["wide", "drag"], ["free", "shift"]],
   travel: [["ground", "drag"], ["groundStep", "arrows"], ["turnGround", "shiftScroll"], ["alongToken", "clickToken"], ["free", "shift"], ["cancel", "right"]],
-  stamp: [["place", "click"], ["turnStamp", "shiftScroll"], ["free", "shift"]],
+  stamp: [["place", "click"],  ["turnStamp", "shiftScroll"], ["free", "shift"], ["placeOr", "again"], ["scatter", "drag"]],
 };
 
 /** Foundry's own help: a short video with the controls below, when hovering a tool. Its core settings can turn it off. */

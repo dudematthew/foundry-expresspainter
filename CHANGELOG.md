@@ -7,7 +7,8 @@
 - A layer says when something on it is off the map, and can remove it
 - New tool *Dungeon* (U): draw corridors and rooms square by square. They join up into one floor, and with *Walls* on, only the outside gets walls. Alt+drag fills in again
 - Doors and windows can close an opening between two walls, such as where a corridor leaves a room
-- New brush *Scatter*: trees, pines, bushes, grass, rocks and rubble, each with its own size, shape and rotation. Click for a single one or drag for many, in any color or texture
+- Scatter stamps like paint: press T again and drag. Mix as many of your stamps as you like, and set the width, density, size and rotation, how much those vary and whether they follow the line
+- Built-in stamps: trees, pines, bushes, grass, rocks and rubble, each a little different every time and in any color or texture
 - Turn a drawing into a token: select it and drop an actor on it, from the sidebar or a compendium. The token looks like the drawing, is as many squares large and stands in the same place, and everything else comes from the actor. Undo brings the drawing back
 - If a tile can't be made because the game system or another module refuses it, the layer comes back by itself
 

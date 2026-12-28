@@ -3,7 +3,8 @@ import { scratchContext } from "./materials";
 import {
   apply, placementOf, put, rotation, round, seenFrom, stretching, toLocal, toWorld, within, type Placement,
 } from "./placement";
-import { halfWidth, isErase, isFrame, isScatter, isText, prepareOp, type PreparedOp } from "./prepare";
+import { isScatter } from "./mix";
+import { halfWidth, isErase, isFrame, isText, paintsOf, prepareOp, type PreparedOp } from "./prepare";
 import { boundsOf, inPolygon, intersects, pad, segmentHits, union } from "./rect";
 import type { Op, Paint, Point, Rect } from "./types";
 
@@ -42,7 +43,7 @@ export function isCut(item: PreparedOp, point: Point): boolean {
 /** The paint you see at a point of something, which is its outline where that covers the inside. */
 export function paintAt(prepared: PreparedOp, point: Point): Paint | null {
   const { op } = prepared;
-  if (op.k === "stroke") return op.paint;
+  if (op.k === "stroke") return paintsOf(op)[0] ?? null;
   if (op.line && (!op.fill || covers({ ...prepared, op: { ...op, fill: "" } }, point, 0))) return op.line;
   return op.fill || null;
 }
