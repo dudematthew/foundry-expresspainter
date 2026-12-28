@@ -1,5 +1,6 @@
 import { encodePoints } from "../core/codec";
 import { prepareOp } from "../core/prepare";
+import { timed } from "../core/timing";
 import { union } from "../core/rect";
 import type { Surface } from "../core/surface";
 import type { Op, Point, Rect } from "../core/types";
@@ -41,7 +42,8 @@ export class Draft {
     this.#frame = 0;
     if (!this.#next) return;
     const { op, points } = this.#next;
-    this.surface.setLive(this.id, prepareOp(this.id, op, points, false), this.#whole ? undefined : this.#dirty!);
+    const prepared = timed("prepare", () => prepareOp(this.id, op, points, false));
+    timed("draw", () => this.surface.setLive(this.id, prepared, this.#whole ? undefined : this.#dirty!));
     this.#whole = false;
     this.#dirty = null;
     this.broadcast({ ...op, pts: encodePoints(points) });

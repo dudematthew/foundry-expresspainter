@@ -1,6 +1,7 @@
 import { isCopy } from "../core/ground";
 import { isOutdated } from "../core/mix";
 import { applyPatches, PatchQueue, type Patch } from "../core/patch";
+import { note } from "../core/timing";
 import type { PaintDoc } from "../core/types";
 import { MODULE_ID, t } from "./constants";
 import { logFailure, reversed, SceneDocs, adaptHistory, together, type DocChange } from "./scene-docs";
@@ -213,7 +214,9 @@ export class PaintStore {
     try {
       let update: Record<string, unknown> | null;
       while ((update = this.#queue.shift(`flags.${MODULE_ID}`))) {
+        const start = performance.now();
         await this.scene.update(update as Scene.UpdateData, { render: false });
+        note("save", performance.now() - start);
       }
     } catch (error) {
       this.#queue.clear();

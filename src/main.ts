@@ -1,4 +1,5 @@
 import { LAYER_NAME, MODULE_ID } from "./foundry/constants";
+import { devLog } from "./foundry/dev-log";
 import { listenLive } from "./foundry/live";
 import { PaintLayer } from "./foundry/paint-layer";
 import { registerKeybindings, registerSettings, restoreOptions } from "./foundry/settings";
@@ -7,6 +8,7 @@ import { stamps } from "./foundry/stamps";
 import { PaintStore } from "./foundry/store";
 
 Hooks.once("init", () => {
+  devLog.start();
   registerSettings();
   registerKeybindings();
   // Foundry creates the layer, draws it with every scene and asks it for its scene controls.

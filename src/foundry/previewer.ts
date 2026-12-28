@@ -1,49 +1,81 @@
+import simplify from "simplify-js";
 import { encodePoints } from "../core/codec";
 import { randomFrom, roomFor, Scattering } from "../core/mix";
 import type { LayerMeta, Op, Paint, Point, ShapeKind } from "../core/types";
 import { isFreehand, options, scattering, sizeKey, view } from "../ui/state.svelte";
 import type { LayerView } from "./layer-view";
 import { textOp } from "./letterer";
-import { floatingLook, type Stamper } from "./stamper";
+import type { Stamper } from "./stamper";
 import type { PaintStore } from "./store";
+
+/** One dab is best for the size, a stroke for how it looks, and a shaky line for what smoothing makes of it. */
+export type PreviewKind = "dab" | "stroke" | "smooth";
 
 export interface PreviewHost {
   readonly store: PaintStore | null;
   readonly stamp: Stamper;
   readonly origin: Point;
-  createFloat(): LayerView;
+  readonly zoom: number;
+  /** Something that is above the whole scene, whatever layer, darkness or roof there is. */
+  createOnTop(): LayerView;
 }
 
 /** How long it stays after the slider was let go, so that arrow keys don't make it flicker. */
-const LINGER = 600;
+const LINGER = 900;
 /** Dense scatter in a broad brush. More than this says nothing new. */
 const ENOUGH = 400;
 
+/** A line as someone would draw it by hand, more or less steady. */
+function wave(at: Point, half: number, shake: number): Point[] {
+  const random = randomFrom(4);
+  const steps = 60;
+  return Array.from({ length: steps + 1 }, (_, i) => ({
+    x: at.x - half + (2 * half * i) / steps,
+    y: at.y - Math.sin((i / steps) * Math.PI * 2) * half * 0.25 + (random() - 0.5) * 2 * shake,
+  }));
+}
+
+function loop(at: Point, radius: number, shake: number): Point[] {
+  const random = randomFrom(4);
+  return Array.from({ length: 72 }, (_, i) => {
+    const [angle, far] = [(i / 72) * Math.PI * 2, radius + (random() - 0.5) * 2 * shake];
+    return { x: at.x + Math.cos(angle) * far, y: at.y + Math.sin(angle) * far };
+  });
+}
+
 /**
- * Shows in the middle of the screen what the tool would do, while one of its sliders is moved. The pointer is on the
- * slider then, so nothing else tells how large 80 pixels are on this map.
+ * Shows in the middle of the screen what the tool would do, while something about it is changed in the panel. The
+ * pointer is over there, so nothing else tells how large 80 pixels are on this map, or how the paint looks on it.
  */
 export class Previewer {
   #view: LayerView | null = null;
   #timer = 0;
   /** Where it is, as long as there is something to see. */
   at: Point | null = null;
+  kind: PreviewKind = "dab";
 
   constructor(private readonly host: PreviewHost) {}
 
-  show(done: boolean): void {
+  /**
+   * @param done  Nothing is being held any more, so it can go away soon.
+   * @param at    Instead of the middle of the screen.
+   */
+  show(kind: PreviewKind, done: boolean, at = this.#middle()): void {
     clearTimeout(this.#timer);
     if (done) this.#timer = window.setTimeout(() => this.onDone(), LINGER);
-    const { x, y } = canvas.canvasCoordinatesFromClient({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    const at = { x: x - this.host.origin.x, y: y - this.host.origin.y };
-    const ops = this.#sample(at);
+    const ops = this.#sample(at, kind);
     if (!ops.length) return this.hide();
-    const meta: LayerMeta | undefined = view.selected ? this.host.store?.doc.layers[view.selected] : undefined;
+    this.kind = kind;
     this.at = at;
-    this.#view ??= this.host.createFloat();
-    // Unlike a stamp in hand it is exactly as strong as it will be, or the opacity slider would lie.
-    const look = { ...floatingLook(meta), opacity: meta?.opacity ?? 1 };
-    this.#view.sync(look, Object.fromEntries(ops.map((op, i) => [String(i), op])), canvas.scene!.foregroundElevation as number);
+    this.#view ??= this.host.createOnTop();
+    const meta = view.selected ? this.host.store?.doc.layers[view.selected] : undefined;
+    const look: LayerMeta = { name: "", slot: "foreground", sort: 0, opacity: meta?.opacity ?? 1, visible: true, gm: true, locked: false };
+    this.#view.sync(look, Object.fromEntries(ops.map((op, i) => [String(i), op])), 0);
+  }
+
+  #middle(): Point {
+    const { x, y } = canvas.canvasCoordinatesFromClient({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
+    return { x: x - this.host.origin.x, y: y - this.host.origin.y };
   }
 
   onDone: () => void = () => this.hide();
@@ -58,15 +90,22 @@ export class Previewer {
     this.#view?.surface.refreshPaint(paint);
   }
 
-  #sample(at: Point): Op[] {
+  #sample(at: Point, kind: PreviewKind): Op[] {
     const { tool } = view;
-    const { opacity: a, soft, brush, sizes, paint, fill, lineWidth } = options;
+    const { opacity: a, soft, smooth, brush, sizes, paint, fill, lineWidth } = options;
+    const pixel = 1 / this.host.zoom;
     if (isFreehand()) {
       const look = tool === "eraser" ? { brush: "marker", paint: "#ffffff", a: 0.4 } as const : { brush, paint, a };
-      return [{ k: "stroke", ...look, size: sizes[sizeKey()], soft, smooth: 0, t: 0, pts: encodePoints([at]) }];
+      // A broad brush would cover up what smoothing does.
+      const size = kind === "smooth" ? Math.min(sizes[sizeKey()], 16 * pixel) : sizes[sizeKey()];
+      const points = kind === "dab" ? [at] : wave(at, Math.max(150 * pixel, size * 1.2), kind === "smooth" ? 5 * pixel : 0);
+      return [{ k: "stroke", ...look, size, soft, smooth: kind === "smooth" ? smooth : 0, t: 0, pts: encodePoints(points) }];
     }
     if (tool === "stamp") return scattering() ? this.#scatter(at) : this.host.stamp.sample(at);
     if (tool === "text") return [textOp("Abc", at)];
+    if (tool === "free" && kind === "smooth") {
+      return [{ k: "shape", shape: "free", line: paint, width: Math.min(lineWidth, 8 * pixel), soft: 0, a: 1, t: 0, pts: encodePoints(simplify(loop(at, 100 * pixel, 5 * pixel), (1 + 4 * smooth) * pixel, true)) }];
+    }
     const half = (canvas.dimensions!.size * (tool === "dungeon" && options.dungeon === "corridor" ? options.corridor : 2)) / 2;
     const box = [{ x: at.x - half, y: at.y - half }, { x: at.x + half, y: at.y + half }];
     if (tool === "fill") return [{ k: "shape", shape: "rect", fill, width: 0, soft: 0, a, t: 0, pts: encodePoints(box) }];

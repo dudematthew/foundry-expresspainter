@@ -53,6 +53,8 @@ function moduleJson(release: boolean): Plugin {
 export default defineConfig(({ mode }) => {
   const release = mode === "release";
   return {
+    // Speed and errors are only recorded in development builds, see dev-log.ts.
+    define: { __DEV__: JSON.stringify(!release), __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16)) },
     plugins: [svelte(), moduleJson(release)],
     build: {
       outDir: release

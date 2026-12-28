@@ -81,7 +81,7 @@ Trees and wrecks pass by once, and stay saved beyond the edge in case you turn b
 
 **Filling.** Press K and click: the inside of an outline, a floor between two lines, or the open map. The fill goes under the lines around it. Outlines you draw by hand don't have to close, and if the fill would run out through a doorway, it stops there. What counts is what you see, so lines on other layers stop it too, and so do walls while *Walls* is on. Clicking a floor with another texture replaces it.
 
-**Sliders.** While you move one, the middle of the screen shows what the tool would do: the brush at its real size, a sample of the text, a few scattered stamps. It is only a preview and goes away by itself.
+**Sliders.** While you move one, or choose a color, a texture or a brush, the middle of the screen shows the result: the brush at its real size, a stroke for opacity and softness, a shaky line for smoothing, a few scattered stamps. It is only a preview and goes away by itself.
 
 **Scattering.** Choose *Scatter* in the Stamp tool, or press T again, and drag to spread stamps like paint. Click several stamps to mix them, and set how often each one comes up. Six kinds of nature are built in, from trees to rubble. Each is drawn a little differently every time and can have any color or texture.
 
@@ -160,6 +160,8 @@ You need Node 22.12 or newer (20.19+ also works) and Git.
 | `npm run dev` | The same, again after every change you save. Press F5 in Foundry to load it |
 | `npm run check` | Type checks and tests |
 | `npm run package` | Makes the release files in `dist` |
+
+Development builds record how fast every stroke was and what went wrong. If something lags or breaks, press *Copy dev log* at the bottom of the panel and paste it into an issue. Releases contain none of this.
 
 ### Releasing
 

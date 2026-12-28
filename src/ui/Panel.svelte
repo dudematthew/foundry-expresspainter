@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { t } from "../foundry/constants";
   import type { Painter } from "../foundry/painter";
   import LayerStack from "./LayerStack.svelte";
@@ -10,6 +11,21 @@
 
   let { painter }: { painter: Painter } = $props();
   const onslide = (done: boolean) => painter.preview(done);
+  const onlook = (done: boolean) => painter.preview(done, "stroke");
+  const onsmooth = (done: boolean) => painter.preview(done, "smooth");
+
+  /** Whatever else changes how the next stroke looks. */
+  const choice = () => {
+    const { brush, paint, fill, fillOn, lineOn, textFont, textPaint, textOutline, dungeon, stamp, stamping, mix, scatter, nature } = options;
+    return JSON.stringify([brush, paint, fill, fillOn, lineOn, textFont, textPaint, textOutline, dungeon, stamp, stamping, Object.keys(mix), scatter.follow, nature]);
+  };
+  let chosen = choice();
+  $effect(() => {
+    const now = choice();
+    if (now === chosen) return;
+    chosen = now;
+    untrack(() => painter.previewChoice());
+  });
 
   const BRUSHES = [
     ["pencil", "fa-pencil"],
@@ -59,6 +75,14 @@
   /** Turning a paint on again takes the one that shapes are drawn with. */
   const toggle = (well: "fill" | "line", on: boolean) =>
     painter.recolor(well, on ? (well === "fill" ? options.fill : options.paint) : null);
+
+  /** Only in development builds, so there is nothing to translate. */
+  let copied = $state(false);
+  async function copyLog(): Promise<void> {
+    await game.clipboard.copyPlainText(painter.report());
+    copied = true;
+    setTimeout(() => (copied = false), 2000);
+  }
 </script>
 
 <section class="tool">
@@ -188,7 +212,7 @@
 
   {#if view.tool !== "move" && view.tool !== "stamp" && view.tool !== "door" && view.tool !== "travel"}
     {#if view.tool === "fill" || view.tool === "text"}
-      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent {onslide} />
+      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent onslide={onlook} />
     {:else if isFreehand()}
       <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" {onslide} />
     {:else}
@@ -198,13 +222,13 @@
       <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" {onslide} />
     {/if}
     {#if view.tool !== "eraser" && view.tool !== "fill" && view.tool !== "text"}
-      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent {onslide} />
+      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent onslide={onlook} />
     {/if}
     {#if view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon"}
-      <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent {onslide} />
+      <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent onslide={onlook} />
     {/if}
     {#if isFreehand() || view.tool === "free"}
-      <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent />
+      <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent onslide={onsmooth} />
     {/if}
   {/if}
 
@@ -227,11 +251,21 @@
 
 <LayerStack {painter} />
 
+{#if __DEV__}
+  <button type="button" class="dev" onclick={copyLog}>{copied ? "Copied" : "Copy dev log"}</button>
+{/if}
+
 <style>
   /* Foundry cuts off what doesn't fit, and this panel is taller than some laptop screens. */
   :global(.express-painter .window-content) {
     max-height: calc(100vh - 130px);
     overflow-y: auto;
+  }
+  .dev {
+    min-height: 0;
+    margin-top: 8px;
+    font-size: var(--font-size-11);
+    opacity: 0.7;
   }
   .tool {
     display: grid;

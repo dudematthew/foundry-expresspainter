@@ -15,7 +15,7 @@ export class LayerView {
   readonly #sprites = new Map<Chunk, { sprite: PIXI.Sprite; texture: PIXI.Texture }>();
   readonly #ops = new Map<string, Op>();
 
-  constructor(resolution: number, private readonly limits: Rect, box: PaintBox, private readonly origin: PIXI.Rectangle) {
+  constructor(resolution: number, private readonly limits: Rect, box: PaintBox, private readonly origin: PIXI.Rectangle, parent: PIXI.Container = canvas.primary!) {
     this.#container.eventMode = "none";
     this.#container.position.set(origin.x, origin.y);
     this.surface = new Surface(resolution, limits, box, {
@@ -23,7 +23,7 @@ export class LayerView {
       changed: (chunk) => this.#sprites.get(chunk)?.texture.baseTexture.update(),
       removed: (chunk) => this.#remove(chunk),
     });
-    canvas.primary!.addChild(this.#container);
+    parent.addChild(this.#container);
   }
 
   /** Bring the picture in line with what is saved. */

@@ -10,6 +10,7 @@ import { tidy } from "../core/tidy";
 import type { Well } from "../core/recolor";
 import { buildStack, moveLayer, nudgeLayer, topSort } from "../core/stack";
 import { isScatter, type Piece } from "../core/mix";
+import { timed } from "../core/timing";
 import type { LayerMeta, Op, Paint, Point, Rect } from "../core/types";
 import { cutWalls, wallsOn, zonesOf, type CutWalls, type Wall } from "../core/wallcut";
 import { ALL_PAINTED, wallsAlongLines } from "../core/walls";
@@ -27,7 +28,8 @@ import { LayerView } from "./layer-view";
 import { Letterer } from "./letterer";
 import { droppedActor, portraitOf, tokenOf } from "./tokens";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
-import { Previewer } from "./previewer";
+import { devLog, weightOf } from "./dev-log";
+import { Previewer, type PreviewKind } from "./previewer";
 import { PointerInput, type PointerTarget } from "./pointer";
 import { Opener } from "./opener";
 import { Stamper, thumbnail } from "./stamper";
@@ -85,7 +87,10 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   #store: PaintStore | null = null;
   #draft: Draft | null = null;
   #cursor: PIXI.Graphics | null = null;
+  /** For the previews, below the cursor. */
+  #sampleOn: PIXI.Container | null = null;
   #label: PIXI.Text | null = null;
+  #watched: unknown = null;
   #pointerAt: Point | null = null;
   #box: PaintBox | null = null;
   #overlay: PIXI.Container | null = null;
@@ -113,7 +118,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
       if (this.#waiting) this.#sync();
     };
 
-    this.#createView = (area = limits) => new LayerView(resolution(), area, box, sceneRect);
+    if (this.#watched !== canvas.app!.renderer) devLog.watch((this.#watched = canvas.app!.renderer));
+    this.#createView = (area = limits, parent) => new LayerView(resolution(), area, box, sceneRect, parent);
     store.onChange = () => {
       this.traveling.settle(true);
       this.#sync();
@@ -124,6 +130,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     store.docs.onWalls = () => this.walls.redraw();
     this.items.open(overlay, sceneRect);
     this.traveling.open(overlay);
+    this.#sampleOn = overlay.addChild(new PIXI.Container());
     this.#cursor = overlay.addChild(new PIXI.Graphics());
     this.#label = overlay.addChild(new foundry.canvas.containers.PreciseText("", CONFIG.canvasTextStyle.clone()));
     this.#label.anchor.set(0, 1);
@@ -149,7 +156,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#views.clear();
     this.#expiry.forEach((timer) => clearTimeout(timer));
     this.#expiry.clear();
-    this.#store = this.#box = this.#cursor = this.#label = this.#overlay = null;
+    this.#store = this.#box = this.#sampleOn = this.#cursor = this.#label = this.#overlay = null;
   }
 
   get origin(): Point {
@@ -224,7 +231,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   /** Is a picture still on its way? */
   #waiting = false;
 
-  #createView: (area?: Rect) => LayerView = () => {
+  #createView: (area?: Rect, parent?: PIXI.Container) => LayerView = () => {
     throw new Error("The paint layer has not been drawn yet");
   };
 
@@ -283,6 +290,13 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#change(() => this.#beyond(this.prepared(id)).map((o): Patch => ({ path: ["ops", id, o.id], value: DELETE })));
   }
 
+  /** For whoever looks for the cause of a problem. Only in development builds. */
+  report(): string {
+    const { sceneRect: { width, height }, size } = canvas.dimensions!;
+    const layers = [...this.#views].map(([id, { surface }]) => ({ ops: Object.values(this.#store?.doc.ops[id] ?? {}), chunks: surface.chunks.size }));
+    return devLog.report({ scene: `${width}x${height}`, grid: size, resolution: resolution(), walls: canvas.walls?.placeables?.length, tokens: canvas.tokens?.placeables?.length, ...weightOf(layers) });
+  }
+
   get store(): PaintStore | null {
     return this.#store;
   }
@@ -293,6 +307,10 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   createFloat(): LayerView {
     return this.#createView(pad(this.limits, Math.max(this.limits.w, this.limits.h)));
+  }
+
+  createOnTop(): LayerView {
+    return this.#createView(pad(this.limits, Math.max(this.limits.w, this.limits.h)), this.#sampleOn!);
   }
 
   redraw(): void {
@@ -520,12 +538,16 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#follow(event.points);
     if (this.#samples(event)) return this.#sample(event.points.at(-1)!);
     this.#before = this.#remembered();
+    if (__DEV__) {
+      const { brush, paint, fill, opacity, soft, smooth, lineWidth, sizes } = options;
+      devLog.begin(view.tool, { brush, paint, fill, opacity, soft, smooth, lineWidth, size: sizes[sizeKey()], zoom: Math.round(this.zoom * 100) / 100 });
+    }
     this.#tool?.down(event);
   }
 
   drag(event: Parameters<Tool["down"]>[0]): void {
     this.#follow(event.points);
-    this.#tool?.drag(event);
+    timed("input", () => this.#tool?.drag(event));
   }
 
   hover(event: Parameters<Tool["down"]>[0]): void {
@@ -539,7 +561,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   up(event: Parameters<Tool["down"]>[0]): void {
-    this.#tool?.up(event);
+    timed("commit", () => this.#tool?.up(event));
+    devLog.end();
     this.#forgetOrKeep(this.#before);
     this.#before = null;
   }
@@ -590,7 +613,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     // With things selected, the same keys and wheel turn them instead.
     if (!this.#tool?.turn?.(direction)) {
       stepSize(direction);
-      if (!this.#pointerAt) this.preview(true);
+      // Stamps and corridors are under the pointer already.
+      if (!this.#pointerAt || (view.tool !== "stamp" && view.tool !== "dungeon")) this.preview(true, "dab", this.#pointerAt ?? undefined);
     }
     this.#drawCursor();
   }
@@ -658,13 +682,18 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   }
 
   /**
-   * Show what the tool would do in the middle of the screen, for the sliders in the panel.
-   * @param done  The slider was let go, so it can disappear soon.
+   * Show what the tool would do in the middle of the screen, or under the pointer, when something about it changes.
+   * @param done  Nothing is held any more, so it can disappear soon.
    */
-  preview(done: boolean): void {
-    if (!this.#active || !this.#store || this.busy) return;
-    this.#previewer.show(done);
+  preview(done: boolean, kind: PreviewKind = "dab", at?: Point): void {
+    if (!this.#active || !this.#store || this.busy || view.sampling) return;
+    this.#previewer.show(kind, done, at);
     this.#drawCursor();
+  }
+
+  /** Another color, texture, brush or font was chosen. On the map, the next stroke will show it. */
+  previewChoice(): void {
+    if (!this.#pointerAt) this.preview(true, "stroke");
   }
 
   #endPreview(): void {
@@ -685,6 +714,8 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#cursor.clear();
     const at = this.#pointerAt ?? this.#previewer.at;
     if (!at || !(isFreehand() || scattering()) || view.sampling) return;
+    // Around a sample stroke it would only be in the way.
+    if (this.#previewer.at && this.#previewer.kind !== "dab" && !scattering()) return;
     const pixel = 1 / this.zoom;
     const radius = Math.max((scattering() ? this.stamp.across : options.sizes[sizeKey()]) / 2, 1.5 * pixel);
     this.#cursor.position.set(at.x + this.#origin.x, at.y + this.#origin.y);
