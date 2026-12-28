@@ -129,7 +129,7 @@ export const devLog = {
       module: game.modules.get(MODULE_ID)?.version, build: __BUILD__, foundry: game.version, system: game.system?.id,
       browser: navigator.userAgent, graphics: info && gl!.getParameter(info.UNMASKED_RENDERER_WEBGL),
       screen: `${window.innerWidth}x${window.innerHeight} at ${window.devicePixelRatio}`, fps: canvas.app?.ticker.maxFPS, mode: canvas.performance?.mode,
-      modules: [...(game.modules as unknown as Map<string, { active: boolean }>)].filter(([, m]) => m.active).map(([id]) => id),
+      modules: game.modules.filter(({ active }) => active).map(({ id }) => id),
     };
     const line = (stroke: Stroke) => JSON.stringify(stroke);
     return ["```", "Express Painter dev log", JSON.stringify(setup), JSON.stringify(scene), "", `ERRORS (${errors.length})`, ...errors, "", `STROKES (${strokes.length})`, ...strokes.map(line), "```"].join("\n");
