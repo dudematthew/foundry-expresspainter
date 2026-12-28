@@ -27,6 +27,19 @@ interface Editing {
   stop: () => void;
 }
 
+/** Text with the options as they are, or another text that takes the place of an old one. */
+export function textOp(text: string, center: Point, stretch = 1, old?: ShapeOp): ShapeOp {
+  const { textFont: font, textSize: size, textPaint: fill, textOutline } = options;
+  const { w, h } = measure(text, font, size);
+  const half = { x: (w * stretch) / 2, y: h / 2 };
+  const line = !textOutline ? "" : old?.line && old.fill === fill ? old.line : contrastTo(fill);
+  return {
+    ...(old ?? { k: "shape", shape: "rect", soft: 0, a: options.opacity, t: 0 }),
+    text, font, fill, line, width: Math.round(size * OUTLINE * 100) / 100,
+    pts: encodePoints([{ x: center.x - half.x, y: center.y - half.y }, { x: center.x + half.x, y: center.y + half.y }]),
+  };
+}
+
 /** Typing text right on the map. */
 export class Letterer implements Lettering {
   #editing: Editing | null = null;
@@ -119,15 +132,10 @@ export class Letterer implements Lettering {
       if (old) store.commit([{ path: ["ops", layer, old.id], value: DELETE }]);
       return this.host.redraw();
     }
-    const { textFont: font, textSize: size, textPaint: fill, textOutline } = options;
-    const { w, h } = measure(text, font, size);
-    const half = { x: (w * stretch) / 2, y: h / 2 };
-    const line = !textOutline ? "" : old?.op.line && old.op.fill === fill ? old.op.line : contrastTo(fill);
-    const op: Op = {
-      ...(old?.op ?? { k: "shape", shape: "rect", soft: 0, a: options.opacity, t: store.clock(layer)() }),
-      text, font, fill, line, width: Math.round(size * OUTLINE * 100) / 100,
-      pts: encodePoints([{ x: center.x - half.x, y: center.y - half.y }, { x: center.x + half.x, y: center.y + half.y }]),
-    };
+    const { textFont: font, textSize: size, textPaint: fill } = options;
+    const op = textOp(text, center, stretch, old?.op);
+    const line = op.line;
+    if (!old) op.t = store.clock(layer)();
     // Only looking at something shouldn't be an undo step, even if sizes were rounded.
     const same = old && old.op.text === text && old.op.font === font && old.op.fill === fill && !!old.op.line === !!line && Math.abs(sizeOf(old.op) - size) < 0.51;
     if (!same && !(old && sameOp(old.op, op))) store.commit([setOp(layer, old?.id ?? foundry.utils.randomID(), op)]);

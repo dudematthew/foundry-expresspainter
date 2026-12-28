@@ -81,6 +81,8 @@ Trees and wrecks pass by once, and stay saved beyond the edge in case you turn b
 
 **Filling.** Press K and click: the inside of an outline, a floor between two lines, or the open map. The fill goes under the lines around it. Outlines you draw by hand don't have to close, and if the fill would run out through a doorway, it stops there. What counts is what you see, so lines on other layers stop it too, and so do walls while *Walls* is on. Clicking a floor with another texture replaces it.
 
+**Sliders.** While you move one, the middle of the screen shows what the tool would do: the brush at its real size, a sample of the text, a few scattered stamps. It is only a preview and goes away by itself.
+
 **Scattering.** Choose *Scatter* in the Stamp tool, or press T again, and drag to spread stamps like paint. Click several stamps to mix them, and set how often each one comes up. Six kinds of nature are built in, from trees to rubble. Each is drawn a little differently every time and can have any color or texture.
 
 | Setting | What it does |

@@ -31,6 +31,7 @@
   import { BROADEST, NATURE, naturalStamp, options, scattering, view } from "./state.svelte";
 
   let { painter }: { painter: Painter } = $props();
+  const onslide = (done: boolean) => painter.preview(done);
   let file: HTMLInputElement | undefined = $state();
 
   async function load(input: HTMLInputElement): Promise<void> {
@@ -112,7 +113,7 @@
         <div class="share">
           <button type="button" class={["stamp", { on: options.stamp === id }]} aria-pressed={options.stamp === id} aria-label={name}
             data-tooltip={name} style:background-image={thumb ? `url("${thumb}")` : null} onclick={() => (options.stamp = id)}></button>
-          <Slider bare label={`${t("Scatter.share")}: ${name}`} bind:value={options.mix[id]!} min={0.05} max={1} percent />
+          <Slider bare label={`${t("Scatter.share")}: ${name}`} bind:value={options.mix[id]!} min={0.05} max={1} percent {onslide} />
           <button type="button" class="out" aria-label={t("Scatter.leaveOut")} data-tooltip={t("Scatter.leaveOut")} onclick={() => leaveOut(id)}>
             <i class="fa-solid fa-xmark" inert></i>
           </button>
@@ -120,12 +121,12 @@
       {/each}
     </div>
   {/if}
-  <Slider label={t("Scatter.width")} bind:value={options.scatter.width} min={0} max={BROADEST} step={0.25} curve unit={t("Scatter.squares")} />
-  <Slider label={t("Scatter.density")} bind:value={options.scatter.density} min={0} max={1} percent />
-  <Slider label={t("Stamp.size")} bind:value={options.stampSize} min={0.25} max={4} percent />
-  <Slider label={t("Scatter.vary")} bind:value={options.scatter.vary} min={0} max={1} percent />
-  <Slider label={t("Scatter.angle")} bind:value={options.scatter.angle} min={0} max={345} step={15} unit="°" />
-  <Slider label={t("Scatter.turn")} bind:value={options.scatter.turn} min={0} max={1} percent />
+  <Slider label={t("Scatter.width")} bind:value={options.scatter.width} min={0} max={BROADEST} step={0.25} curve unit={t("Scatter.squares")} {onslide} />
+  <Slider label={t("Scatter.density")} bind:value={options.scatter.density} min={0} max={1} percent {onslide} />
+  <Slider label={t("Stamp.size")} bind:value={options.stampSize} min={0.25} max={4} percent {onslide} />
+  <Slider label={t("Scatter.vary")} bind:value={options.scatter.vary} min={0} max={1} percent {onslide} />
+  <Slider label={t("Scatter.angle")} bind:value={options.scatter.angle} min={0} max={345} step={15} unit="°" {onslide} />
+  <Slider label={t("Scatter.turn")} bind:value={options.scatter.turn} min={0} max={1} percent {onslide} />
   <label class="follow" data-tooltip={t("Scatter.followHint")}><input type="checkbox" bind:checked={options.scatter.follow} />{t("Scatter.follow")}</label>
   {#if thing && isOn(NATURE + thing)}
     <PaintPicker {painter} bind:value={options.nature[thing]} />
@@ -147,7 +148,7 @@
     <PaintPicker {painter} bind:value={options.nature[thing]} />
   {/if}
   {#if chosen || thing}
-    <Slider label={t("Stamp.size")} bind:value={options.stampSize} min={0.25} max={4} percent />
+    <Slider label={t("Stamp.size")} bind:value={options.stampSize} min={0.25} max={4} percent {onslide} />
   {/if}
 {/if}
 <div class="files">

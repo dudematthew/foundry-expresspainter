@@ -9,6 +9,7 @@
   import { isFreehand, options, scattering, sizeKey, view, WIDEST } from "./state.svelte";
 
   let { painter }: { painter: Painter } = $props();
+  const onslide = (done: boolean) => painter.preview(done);
 
   const BRUSHES = [
     ["pencil", "fa-pencil"],
@@ -141,7 +142,7 @@
         {/each}
       </select>
     </label>
-    <Slider label={t("Option.size")} bind:value={options.textSize} min={6} max={600} curve unit="px" />
+    <Slider label={t("Option.size")} bind:value={options.textSize} min={6} max={600} curve unit="px" {onslide} />
     <div class="checks">
       <label data-tooltip={t("Text.outlineHint")}><input type="checkbox" bind:checked={options.textOutline} />{t("Shape.line")}</label>
     </div>
@@ -187,20 +188,20 @@
 
   {#if view.tool !== "move" && view.tool !== "stamp" && view.tool !== "door" && view.tool !== "travel"}
     {#if view.tool === "fill" || view.tool === "text"}
-      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
+      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent {onslide} />
     {:else if isFreehand()}
-      <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" />
+      <Slider label={t("Option.size")} bind:value={options.sizes[sizeKey()]} min={1} max={600} curve unit="px" {onslide} />
     {:else}
       {#if view.tool === "dungeon" && options.dungeon === "corridor"}
-        <Slider label={t("Dungeon.width")} bind:value={options.corridor} min={1} max={WIDEST} unit="sq" />
+        <Slider label={t("Dungeon.width")} bind:value={options.corridor} min={1} max={WIDEST} unit="sq" {onslide} />
       {/if}
-      <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" />
+      <Slider label={t("Option.lineWidth")} bind:value={options.lineWidth} min={1} max={600} curve unit="px" {onslide} />
     {/if}
     {#if view.tool !== "eraser" && view.tool !== "fill" && view.tool !== "text"}
-      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent />
+      <Slider label={t("Option.opacity")} bind:value={options.opacity} min={0.05} max={1} percent {onslide} />
     {/if}
     {#if view.tool !== "fill" && view.tool !== "text" && view.tool !== "dungeon"}
-      <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent />
+      <Slider label={t("Option.soft")} bind:value={options.soft} min={0} max={1} percent {onslide} />
     {/if}
     {#if isFreehand() || view.tool === "free"}
       <Slider label={t("Option.smooth")} bind:value={options.smooth} min={0} max={1} percent />

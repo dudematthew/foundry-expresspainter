@@ -9,7 +9,7 @@ import { drawOp } from "../core/rasterize";
 import { encodePoints, decodePoints } from "../core/codec";
 import { acrossOf, isScatter, isThing, itemAt, matrixOf, type Piece } from "../core/mix";
 import { naturalClip, THINGS } from "../core/scatter";
-import type { Op, Paint, Point, Slot } from "../core/types";
+import type { LayerMeta, Op, Paint, Point, Slot } from "../core/types";
 import { scratchContext } from "../core/materials";
 import { NATURE, naturalStamp, options, scattering, view } from "../ui/state.svelte";
 import type { Load, Stamping } from "../tools/tool";
@@ -29,6 +29,10 @@ interface Stamp {
   /** What clicks into place on the grid, if anything should. */
   box: { w: number; h: number } | null;
 }
+
+/** How something looks that isn't on a layer yet: like the layer it will be on, just above it. */
+export const floatingLook = (meta: LayerMeta | undefined): LayerMeta =>
+  ({ name: "", slot: meta?.slot ?? "tiles", sort: (meta?.sort ?? 1e6) + 0.5, opacity: (meta?.opacity ?? 1) * 0.8, visible: true, gm: true, locked: false });
 
 function centered(clip: Clip): { ops: Op[]; walls: Wall[]; w: number; h: number } {
   const { x, y, w, h } = clipBox(clip);
@@ -104,6 +108,11 @@ export class Stamper implements Stamping {
     return load ? Math.max(load.width, load.most) : 0;
   }
 
+  /** The chosen stamp, put down there. */
+  sample(at: Point): Op[] {
+    return this.#stamp()?.ops.map(moving(at.x, at.y)) ?? [];
+  }
+
   load(): Load | null {
     const { scatter, mix, nature, stampSize } = options;
     const grid = canvas.dimensions!.size;
@@ -158,8 +167,7 @@ export class Stamper implements Stamping {
     const first = { x: 0, y: 0, ...("op" in from && options.scatter.follow && { p: 0 }) };
     const { ops, walls, box } = "op" in from ? { ops: [{ ...from.op, t: 0, pts: encodePoints([first]) }], walls: from.walls([first]), box: null } : from;
     const floating = this.host.createFloat();
-    const look = { name: "", slot: meta?.slot ?? "tiles", sort: (meta?.sort ?? 1e6) + 0.5, opacity: (meta?.opacity ?? 1) * 0.8, visible: true, gm: true, locked: false } as const;
-    floating.sync(look, Object.fromEntries(ops.map((op, i) => [String(i), op])), canvas.scene!.foregroundElevation as number);
+    floating.sync(floatingLook(meta), Object.fromEntries(ops.map((op, i) => [String(i), op])), canvas.scene!.foregroundElevation as number);
     return (this.#ghost = { from, slot: meta?.slot, sort: meta?.sort, view: floating, ops, walls, box });
   }
 

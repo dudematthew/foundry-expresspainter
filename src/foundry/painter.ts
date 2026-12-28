@@ -27,6 +27,7 @@ import { LayerView } from "./layer-view";
 import { Letterer } from "./letterer";
 import { droppedActor, portraitOf, tokenOf } from "./tokens";
 import { cancelLive, sendLive, type LiveMessage } from "./live";
+import { Previewer } from "./previewer";
 import { PointerInput, type PointerTarget } from "./pointer";
 import { Opener } from "./opener";
 import { Stamper, thumbnail } from "./stamper";
@@ -73,6 +74,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   readonly letters = new Letterer(this, (point) => this.items.pick(point, 4 / this.zoom));
   readonly #views = new Map<string, LayerView>();
   readonly #expiry = new Map<string, number>();
+  readonly #previewer = new Previewer(this);
   readonly #pointer = new PointerInput(this, () => this.#origin);
   readonly #tools = Object.fromEntries(
     Object.entries(TOOLS).map(([name, entry]) => [name, entry.create(this)]),
@@ -107,6 +109,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     box.onLoad = (paint: Paint) => {
       this.#views.forEach(({ surface }) => surface.refreshPaint(paint));
       this.stamp.refreshPaint(paint);
+      this.#previewer.refreshPaint(paint);
       if (this.#waiting) this.#sync();
     };
 
@@ -139,6 +142,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.items.close();
     this.traveling.close();
     this.stamp.hide();
+    this.#previewer.hide();
     this.walls.close();
     if (this.#box) this.#box.onLoad = () => {};
     this.#views.forEach((v) => v.destroy());
@@ -148,7 +152,12 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#store = this.#box = this.#cursor = this.#label = this.#overlay = null;
   }
 
+  get origin(): Point {
+    return this.#origin;
+  }
+
   activate(): void {
+    this.#previewer.onDone = () => this.#endPreview();
     this.#active = true;
     this.#pointer.start();
     this.onToolChange();
@@ -163,6 +172,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     this.#pointer.stop();
     this.cancel();
     this.leave();
+    this.#endPreview();
     void this.#panel?.close();
   }
 
@@ -332,6 +342,7 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   onToolChange(): void {
     this.cancel();
+    this.#endPreview();
     this.#lost = null;
     const name = ui.controls.control?.name === LAYER_NAME ? ui.controls.tool?.name : undefined;
     if (isToolName(name)) view.tool = name;
@@ -577,7 +588,10 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
 
   resize(direction: number): void {
     // With things selected, the same keys and wheel turn them instead.
-    if (!this.#tool?.turn?.(direction)) stepSize(direction);
+    if (!this.#tool?.turn?.(direction)) {
+      stepSize(direction);
+      if (!this.#pointerAt) this.preview(true);
+    }
     this.#drawCursor();
   }
 
@@ -643,7 +657,24 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
     }
   }
 
+  /**
+   * Show what the tool would do in the middle of the screen, for the sliders in the panel.
+   * @param done  The slider was let go, so it can disappear soon.
+   */
+  preview(done: boolean): void {
+    if (!this.#active || !this.#store || this.busy) return;
+    this.#previewer.show(done);
+    this.#drawCursor();
+  }
+
+  #endPreview(): void {
+    if (!this.#previewer.at) return;
+    this.#previewer.hide();
+    this.#drawCursor();
+  }
+
   #follow(points: Point[]): void {
+    this.#endPreview();
     this.#pointerAt = points.at(-1)!;
     this.#drawCursor();
   }
@@ -652,10 +683,11 @@ export class Painter implements Easel, PointerTarget, ArrangerHost {
   #drawCursor(): void {
     if (!this.#cursor || this.#cursor.destroyed) return;
     this.#cursor.clear();
-    if (!this.#pointerAt || !(isFreehand() || scattering()) || view.sampling) return;
+    const at = this.#pointerAt ?? this.#previewer.at;
+    if (!at || !(isFreehand() || scattering()) || view.sampling) return;
     const pixel = 1 / this.zoom;
     const radius = Math.max((scattering() ? this.stamp.across : options.sizes[sizeKey()]) / 2, 1.5 * pixel);
-    this.#cursor.position.set(this.#pointerAt.x + this.#origin.x, this.#pointerAt.y + this.#origin.y);
+    this.#cursor.position.set(at.x + this.#origin.x, at.y + this.#origin.y);
     this.#cursor.lineStyle(pixel, 0x000000, 0.7).drawCircle(0, 0, radius + pixel);
     this.#cursor.lineStyle(pixel, 0xffffff, 0.9).drawCircle(0, 0, radius);
   }

@@ -12,8 +12,10 @@
     unit?: string;
     /** What values are rounded to. */
     step?: number;
+    /** Called while it moves, and with `true` when it was let go. */
+    onslide?: (done: boolean) => void;
   }
-  let { label, bare = false, value = $bindable(), min, max, curve = false, percent = false, unit = "", step = 1 }: Props = $props();
+  let { label, bare = false, value = $bindable(), min, max, curve = false, percent = false, unit = "", step = 1, onslide }: Props = $props();
 
   const POWER = 2.5;
   const position = $derived(((value - min) / (max - min)) ** (curve ? 1 / POWER : 1));
@@ -23,12 +25,14 @@
     const at = Number(event.currentTarget.value) ** (curve ? POWER : 1);
     const next = min + at * (max - min);
     value = percent ? Math.round(next * 100) / 100 : Math.round(next / step) * step;
+    onslide?.(false);
   }
 </script>
 
 <label class={{ bare }}>
   {#if !bare}<span>{label}</span>{/if}
-  <input type="range" min="0" max="1" step="0.01" value={position} aria-label={label} aria-valuetext={text} oninput={slide} />
+  <input type="range" min="0" max="1" step="0.01" value={position} aria-label={label} aria-valuetext={text} oninput={slide}
+    onpointerdown={() => onslide?.(false)} onpointerup={() => onslide?.(true)} onchange={() => onslide?.(true)} onpointercancel={() => onslide?.(true)} />
   <output>{text}</output>
 </label>
 
