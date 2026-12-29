@@ -43,7 +43,7 @@ export class FreehandTool implements Tool {
       if (Math.hypot(point.x - last.x, point.y - last.y) >= spacing) this.#points.push(point);
     }
     if (this.#points.length === count) return;
-    const dirty = pad(boundsOf(this.#points.slice(from)), this.#op.size * (1 + this.#op.soft) + 2);
+    const dirty = pad(boundsOf(this.#points.slice(from)), this.#op.size * (0.75 + 0.7 * this.#op.soft) + 2);
     this.easel.show(this.#op, this.#points, dirty);
   }
 

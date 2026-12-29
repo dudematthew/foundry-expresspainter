@@ -285,7 +285,7 @@ export class Surface {
     }
   }
 
-  #draw(ctx: CanvasRenderingContext2D, chunk: Chunk, op: PreparedOp): void {
+  #draw(ctx: CanvasRenderingContext2D, chunk: Chunk, op: PreparedOp, within?: Rect): void {
     const r = this.resolution;
     if (op.cuts.length) {
       // Cuts are costly to draw, and most don't reach this chunk.
@@ -293,7 +293,7 @@ export class Surface {
       op = { ...op, cuts: op.cuts.filter((cut) => isFrame(cut) || touches(cut, area)) };
     }
     ctx.setTransform(r, 0, 0, r, GUTTER - chunk.rect.x * r, GUTTER - chunk.rect.y * r);
-    drawOp(ctx, op, this.#paletteFor(op));
+    drawOp(ctx, op, this.#paletteFor(op), false, within);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
 
@@ -351,7 +351,7 @@ export class Surface {
     ctx.clip();
     ctx.clearRect(area.x, area.y, area.w, area.h);
     ctx.drawImage(chunk.base.canvas, area.x, area.y, area.w, area.h, area.x, area.y, area.w, area.h);
-    for (const op of live) this.#draw(ctx, chunk, op);
+    for (const op of live) this.#draw(ctx, chunk, op, area);
     ctx.restore();
     this.listener.changed(chunk);
   }

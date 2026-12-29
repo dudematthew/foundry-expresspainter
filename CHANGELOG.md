@@ -8,6 +8,7 @@
 - New tool *Dungeon* (U): draw corridors and rooms square by square. They join up into one floor, and with *Walls* on, only the outside gets walls. Alt+drag fills in again
 - Doors and windows can close an opening between two walls, such as where a corridor leaves a room
 - Moving a slider or choosing a color, texture, brush, font or stamp shows the result in the middle of the screen, above everything else: a dab for the size, a stroke for opacity and softness, a shaky line for smoothing
+- Large brushes with a soft edge no longer lag
 - Scatter stamps like paint: press T again and drag. Mix as many of your stamps as you like, and set the width, density, size and rotation, how much those vary and whether they follow the line
 - Built-in stamps: trees, pines, bushes, grass, rocks and rubble, each a little different every time and in any color or texture
 - Turn a drawing into a token: select it and drop an actor on it, from the sidebar or a compendium. The token looks like the drawing, is as many squares large and stands in the same place, and everything else comes from the actor. Undo brings the drawing back

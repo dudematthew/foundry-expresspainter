@@ -52,24 +52,26 @@ function layOver(ctx: CanvasRenderingContext2D, scratch: CanvasRenderingContext2
  * Draw one op. The context's transform must map scene pixels to canvas pixels.
  * Each op is drawn in one go, so a half-transparent stroke that crosses itself doesn't get darker.
  * @param solid  Draw an eraser stroke itself instead of what it does.
+ * @param within  The only pixels that matter. The rest may be left out, which saves time where edges are soft.
  */
-export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box: Palette, solid = false): void {
+export function drawOp(ctx: CanvasRenderingContext2D, prepared: PreparedOp, box: Palette, solid = false, within?: Rect): void {
   const { op, cuts, bounds, dx, dy, r } = prepared;
+  const seen = (pixels: Rect | null) => (pixels && within ? overlap(pixels, within) : pixels);
   if (cuts.length) {
     // What is cut off it must not touch anything else, so it is put together on its own first.
     const transform = ctx.getTransform();
-    const pixels = pixelsOf(ctx, transform, bounds);
+    const pixels = seen(pixelsOf(ctx, transform, bounds));
     if (!pixels) return;
     const group = scratchFor(`group${depth++}`, ctx, transform, pixels);
-    drawOp(group, { ...prepared, cuts: [] }, box, true);
+    drawOp(group, { ...prepared, cuts: [] }, box, true, pixels);
     group.translate(dx, dy);
     group.rotate(r);
-    for (const cut of cuts) drawOp(group, cut, box);
+    for (const cut of cuts) drawOp(group, cut, box, false, pixels);
     depth--;
     return layOver(ctx, group, pixels, isErase(op) && !solid ? "destination-out" : "source-over");
   }
   // This has to be known before the canvas is turned.
-  const pixels = prepared.blur || isText(op) || isScatter(op) ? pixelsOf(ctx, ctx.getTransform(), bounds) : null;
+  const pixels = prepared.blur || isText(op) || isScatter(op) ? seen(pixelsOf(ctx, ctx.getTransform(), bounds)) : null;
   ctx.save();
   ctx.translate(dx, dy);
   if (r) ctx.rotate(r);
@@ -203,6 +205,54 @@ function write(ctx: CanvasRenderingContext2D, { op, local, reach }: PreparedOp, 
   }
 }
 
+/** Blurs broader than this many pixels are done on a smaller picture. */
+const WIDE = 8;
+
+/**
+ * Soft edges, however broad. The time a blur takes grows with its radius, up to a fifth of a second for one large
+ * stroke. But a blurred picture has no details, so a small one does just as well when it's enlarged.
+ */
+function softly(
+  ctx: CanvasRenderingContext2D, style: string | CanvasPattern, radius: number, { x, y, w, h }: Rect,
+  put: (target: CanvasRenderingContext2D, fill: string | CanvasPattern) => void, prepared: PreparedOp,
+): void {
+  const transform = ctx.getTransform();
+  const scale = WIDE / radius;
+  // Pixels at the rim have only one neighbor to blend with, so keep them outside.
+  const rim = 2;
+  const [wide, high] = [Math.ceil(w * scale) + 2 * rim, Math.ceil(h * scale) + 2 * rim];
+  const small = scratches.small ??= scratchContext(1, 1);
+  if (small.canvas.width < wide || small.canvas.height < high) {
+    small.canvas.width = Math.max(small.canvas.width, wide);
+    small.canvas.height = Math.max(small.canvas.height, high);
+  }
+  small.setTransform(1, 0, 0, 1, 0, 0);
+  small.clearRect(0, 0, small.canvas.width, small.canvas.height);
+  small.setTransform(new DOMMatrix([scale, 0, 0, scale, rim - x * scale, rim - y * scale]).multiply(transform));
+  small.lineCap = ctx.lineCap;
+  small.lineJoin = ctx.lineJoin;
+  small.filter = `blur(${WIDE}px)`;
+  put(small, typeof style === "string" ? style : "#000");
+  small.filter = "none";
+  const enlarge = (target: CanvasRenderingContext2D) => {
+    target.save();
+    target.setTransform(1, 0, 0, 1, 0, 0);
+    target.beginPath();
+    target.rect(x, y, w, h);
+    target.clip();
+    target.drawImage(small.canvas, 0, 0, wide, high, x - rim / scale, y - rim / scale, wide / scale, high / scale);
+    target.restore();
+  };
+  if (typeof style === "string") return enlarge(ctx);
+  const mask = scratchFor("mask", ctx, transform, { x, y, w, h });
+  enlarge(mask);
+  mask.globalCompositeOperation = "source-in";
+  mask.fillStyle = style;
+  const area = pad(boundsOf(prepared.local), prepared.reach);
+  mask.fillRect(area.x, area.y, area.w, area.h);
+  layOver(ctx, mask, { x, y, w, h });
+}
+
 function paint(
   ctx: CanvasRenderingContext2D,
   prepared: PreparedOp,
@@ -228,7 +278,9 @@ function paint(
 
   // Filters work in canvas pixels, so the radius has to follow the scale.
   const transform = ctx.getTransform();
-  const filter = `blur(${blur * Math.hypot(transform.a, transform.b)}px)`;
+  const radius = blur * Math.hypot(transform.a, transform.b);
+  if (radius > WIDE && pixels) return softly(ctx, style, radius, pixels, put, prepared);
+  const filter = `blur(${radius}px)`;
   if (typeof style === "string") {
     ctx.filter = filter;
     put(ctx, style);
